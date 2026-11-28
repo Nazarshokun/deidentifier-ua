@@ -136,6 +136,12 @@ NOT_SURNAMES = (
     "|Результати|Результат|Результаты|Рекомендації|Анамнез|Обстеження|Лікування|Проведено"
     "|Проведене|Проведення|Скарги|Стан|Призначення|Дослідження|Діагностика|Примітка"
 )
+# Words that precede a single capital + dot without being a surname:
+# "Рецидив І." (a stage), "Проспект В." (a street).
+_NOT_BEFORE_INITIAL = (
+    "Прізвище|Фамилия|Рецидив|Стадія|Стадия|Ступінь|Степень|Група|Группа|Тип|Клас|Класс|Проспект|Вулиця|Улица"
+    "|Провулок|Переулок|Бульвар|Площа|Площадь|Блок|Корпус|Секція|Секция|Палата|Фаза|Етап|Этап"
+)
 _INITIALS = rf"{_INIT}\.{_H}?(?:{_INIT}\.)?"
 
 UK_RULES: list[Rule] = [
@@ -593,6 +599,21 @@ UK_RULES: list[Rule] = [
         0.88,
         group=1,
         metadata={"subtype": "title"},
+    ),
+    Rule(
+        # One initial only: "лікар Коваль О.", "О. Коваленко" (idea from PIIUA,
+        # Apache-2.0). Surname of 4+ letters, never a heading or role word, and
+        # not part of a longer initials group.
+        "uk.name.surname_one_initial.v1",
+        # Only "Surname I." — the reverse "I. Word" is mostly list numbering,
+        # "М. Київ" (м. = місто) or streets named after people.
+        re.compile(
+            rf"(?<![{_UC}{_LC}.])(?!(?:{NOT_SURNAMES}|{_NOT_BEFORE_INITIAL})\b)"
+            rf"({_UP}{_LOW}{{3,}}(?:-{_UP}{_LOW}+)?){_H}+{_INIT}\.(?!{_H}?{_INIT}\.)(?![{_UC}{_LC}A-Za-z])"
+        ),
+        EntityType.PERSON_NAME,
+        0.8,
+        metadata={"subtype": "initials"},
     ),
     Rule(
         "uk.name.surname_initials.v1",

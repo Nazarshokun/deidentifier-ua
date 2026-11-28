@@ -435,6 +435,20 @@ def test_badly_garbled_handwritten_surname_is_caught():
         assert not any(word in item for item in found), (word, found)
 
 
+def test_single_initial_after_surname():
+    names = _detect("Консультація: лікар Семенова Т. рекомендовано контроль").get(
+        "PERSON_NAME", set()
+    )
+    assert "Семенова Т." in names, names
+    for noise in (
+        "Рецидив І. Лікування",
+        "Проспект В. Лобановського",
+        "З. Консультация",
+        "М. Київ",
+    ):
+        assert "PERSON_NAME" not in _detect(noise), (noise, _detect(noise))
+
+
 def test_form_words_are_never_surnames():
     text = "фамилия больного Сидоренко А.В.\nЛікар, який надав згоду\nЛікар Коваленко О.П."
     names = _detect(text).get("PERSON_NAME", set())

@@ -178,3 +178,4 @@ is excluded because it is not distributed.
 | Component | License | Source |
 |---|---|---|
 | Ukrainian first-name and surname lists (`backend/src/utils/data/`) derived from VESUM / dict_uk `names-anim.lst` | GPL-3.0 | https://github.com/brown-uk/dict_uk |
+| Single-initial name pattern ("Surname I.") adapted from PIIUA `app/recognizers/uk_names.py` | Apache-2.0 | https://github.com/KozlitinI/PIIUA |
