@@ -23,13 +23,13 @@ with the names blacked out**.
 
 ## Download and run
 
-**Downloads:** open the **[Releases](../../releases/latest)** page of this
+**Downloads:** open the **[Releases](https://github.com/Nazarshokun/deidentifier-ua/releases/latest)** page of this
 repository (right column on the main page → *Releases*) and download the file
 for your computer. The installers are not in the code files themselves.
 
 ### Windows — покроково
 
-1. Відкрийте **[Releases](../../releases/latest)** і завантажте
+1. Відкрийте **[Releases](https://github.com/Nazarshokun/deidentifier-ua/releases/latest)** і завантажте
    **`Deidentifier-setup.exe`** (у розділі *Assets*).
 2. Двічі клацніть завантажений файл.
 3. Якщо з'явиться синє вікно «ОС Windows захистила цей ПК» — натисніть
@@ -44,7 +44,7 @@ for your computer. The installers are not in the code files themselves.
 
 ### macOS — покроково (Apple Silicon, macOS 13+)
 
-1. Відкрийте **[Releases](../../releases/latest)** і завантажте
+1. Відкрийте **[Releases](https://github.com/Nazarshokun/deidentifier-ua/releases/latest)** і завантажте
    **`Deidentifier-mac.dmg`**.
 2. Двічі клацніть `.dmg`, перетягніть **Deidentifier** у папку
    **Програми** (Applications).
