@@ -437,7 +437,8 @@
       "pdf_export_area_residual": "Échec de la vérification : du texte subsiste sous une zone noircie. Le PDF n'a pas été créé.",
       "pdf_export_unreadable": "Le PDF n'a pas pu être ouvert.",
       "pdf_export_no_pages": "Le PDF ne contient aucune page."
-    }
+    },
+    "reference": "(code d'erreur : {ref} — détails dans le journal)"
   },
   "toast": {
     "copy_success": "Texte anonymisé copié dans le presse-papiers.",

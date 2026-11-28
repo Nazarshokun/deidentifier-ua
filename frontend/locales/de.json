@@ -437,7 +437,8 @@
       "pdf_export_area_residual": "Prüfung fehlgeschlagen: Unter einem geschwärzten Bereich ist noch Text vorhanden. Das PDF wurde nicht erzeugt.",
       "pdf_export_unreadable": "Das PDF konnte nicht geöffnet werden.",
       "pdf_export_no_pages": "Das PDF enthält keine Seiten."
-    }
+    },
+    "reference": "(Fehlercode: {ref} — Details im Protokoll)"
   },
   "toast": {
     "copy_success": "Anonymisierter Text in die Zwischenablage kopiert.",

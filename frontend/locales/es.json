@@ -437,7 +437,8 @@
       "pdf_export_area_residual": "Verificación fallida: todavía hay texto bajo un área tachada. El PDF no se creó.",
       "pdf_export_unreadable": "No se pudo abrir el PDF.",
       "pdf_export_no_pages": "El PDF no contiene páginas."
-    }
+    },
+    "reference": "(código de error: {ref} — detalles en el registro)"
   },
   "toast": {
     "copy_success": "Texto anonimizado copiado al portapapeles.",

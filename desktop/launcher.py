@@ -43,6 +43,36 @@ def _user_config_files() -> list[Path]:
     return [Path.home() / "deidentifier.env", exe_dir / "deidentifier.env"]
 
 
+def log_dir() -> Path:
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Logs" / APP_NAME
+    if sys.platform == "win32":
+        return Path(os.environ.get("LOCALAPPDATA", Path.home())) / APP_NAME / "logs"
+    return Path.home() / ".local" / "state" / APP_NAME
+
+
+def configure_logging() -> None:
+    """A rotating log file for debugging. The app logs through its safe logger:
+    event names, counts, error types and code locations — never document
+    text, file names or exception messages."""
+    import logging
+    from logging.handlers import RotatingFileHandler
+
+    folder = log_dir()
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        handler = RotatingFileHandler(
+            folder / "deidentifier.log", maxBytes=2_000_000, backupCount=3, encoding="utf-8"
+        )
+    except OSError:
+        return
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
+    root = logging.getLogger()
+    root.setLevel(logging.INFO)
+    root.addHandler(handler)
+    logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
+
+
 def configure_environment() -> None:
     """Fixed defaults first; a user's deidentifier.env may override them."""
     base = resource_dir()
@@ -228,6 +258,7 @@ def run_server(app, port: int, ready: threading.Event):
 
 def main() -> None:
     configure_environment()
+    configure_logging()
     model = start_local_model()
     app = build_app()
     port = free_port()
@@ -249,13 +280,26 @@ def main() -> None:
             model[0].terminate()
 
 
+def open_log_folder() -> None:
+    import subprocess
+
+    folder = log_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "darwin":
+        subprocess.Popen(["open", str(folder)])
+    elif sys.platform == "win32":
+        os.startfile(str(folder))  # noqa: S606
+    else:
+        subprocess.Popen(["xdg-open", str(folder)])
+
+
 def show_window(url: str, server, model_on: bool = False) -> None:
     import tkinter as tk
     from tkinter import font
 
     root = tk.Tk()
     root.title(APP_NAME)
-    root.geometry("460x170")
+    root.geometry("520x170")
     root.resizable(False, False)
     bold = font.Font(size=14, weight="bold")
     tk.Label(root, text="Анонімізатор медичних документів", font=bold).pack(pady=(16, 4))
@@ -272,6 +316,7 @@ def show_window(url: str, server, model_on: bool = False) -> None:
     tk.Button(buttons, text="Відкрити", width=12, command=lambda: webbrowser.open(url)).pack(
         side=tk.LEFT, padx=6
     )
+    tk.Button(buttons, text="Журнал", width=10, command=open_log_folder).pack(side=tk.LEFT, padx=6)
     tk.Button(buttons, text="Завершити", width=12, command=quit_app).pack(side=tk.LEFT, padx=6)
     root.protocol("WM_DELETE_WINDOW", quit_app)
     if sys.platform == "darwin":

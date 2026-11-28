@@ -437,7 +437,8 @@
       "pdf_export_area_residual": "Verification failed: text is still present under a blacked-out area. The PDF was not created.",
       "pdf_export_unreadable": "The PDF could not be opened.",
       "pdf_export_no_pages": "The PDF contains no pages."
-    }
+    },
+    "reference": "(error code: {ref} — details in the log)"
   },
   "toast": {
     "copy_success": "Anonymized text copied to the clipboard.",

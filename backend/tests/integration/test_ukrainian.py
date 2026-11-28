@@ -547,3 +547,46 @@ def test_scanned_export_keeps_the_original_page_and_hides_names(local_ocr, clien
         assert name not in read_back, name
     for kept in ("холецистит", "14.03.1965", "ВИПИСКА"):
         assert kept in read_back, kept
+
+
+def test_scanned_export_falls_back_instead_of_failing(local_ocr, client, monkeypatch):
+    """A bug in the original-page export must not cost the user the output:
+    the verified reconstruction is served instead of a 500."""
+    from backend.src.routers.v1.endpoints import export as export_endpoint
+
+    def broken(*args, **kwargs):
+        raise ValueError("simulated bug")
+
+    monkeypatch.setattr(export_endpoint, "redact_scanned_original", broken)
+    pdf = _scanned_pdf(["ПІБ: Сидоренко Олексій Петрович", "Діагноз: гострий холецистит."])
+    body = client.post(
+        "/api/v1/anonymize", files={"file": ("scan.pdf", pdf, "application/pdf")}
+    ).json()
+    response = client.post(
+        "/api/v1/export/pdf",
+        files={"file": ("scan.pdf", pdf, "application/pdf")},
+        data={"request_id": body["request_id"], "overrides": "[]"},
+    )
+    assert response.status_code == 200, response.text
+    assert "Сидоренко" not in _pdf_text(response.content)
+
+
+def test_unexpected_errors_carry_a_reference(client, monkeypatch):
+    from backend.src.routers.v1.endpoints import status as status_endpoint
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("secret document text must not leak")
+
+    monkeypatch.setattr(status_endpoint, "parse_profiles", broken)
+    monkeypatch.setenv("OCR_ENGINE", "llm_vision")
+    get_settings.cache_clear()
+    from fastapi.testclient import TestClient
+
+    from backend.src.main import app
+
+    with TestClient(app, raise_server_exceptions=False) as raw:
+        response = raw.get("/api/v1/status")
+    assert response.status_code == 500
+    body = response.json()
+    assert body["detail"] == "Internal server error." and len(body["ref"]) == 6
+    assert "secret" not in response.text

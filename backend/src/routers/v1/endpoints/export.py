@@ -16,6 +16,7 @@ kept that also occurs in redacted form): that one is refused with
 import asyncio
 import hashlib
 import json
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
@@ -48,6 +49,17 @@ from ....utils.policy import EXPORT_FILENAMES
 from ....utils.safe_logging import get_safe_logger, log_reference
 
 router = APIRouter()
+
+
+def _where(exc: BaseException) -> str:
+    """Code location of an exception (file:line of the innermost frames) —
+    never its message, which can quote document content."""
+    import traceback
+
+    frames = traceback.extract_tb(exc.__traceback__)[-3:]
+    return " <- ".join(f"{Path(f.filename).name}:{f.lineno}" for f in reversed(frames))
+
+
 logger = get_safe_logger(__name__)
 
 _OVERRIDES_ADAPTER = TypeAdapter(list[EntityOverride])
@@ -223,6 +235,17 @@ async def export_pdf(
                     )
                 except OriginalExportUnavailableError:
                     pdf_bytes = None  # no measured positions: reconstruction
+                except ExportError:
+                    raise  # a verification refusal stays a refusal
+                except Exception as exc:  # noqa: BLE001 — a bug must not cost the output
+                    # The reconstruction below is verified on its own, so it
+                    # is a safe output even when the original-page path broke.
+                    logger.error(
+                        "original_scan_export_failed",
+                        error=type(exc).__name__,
+                        where=_where(exc),
+                    )
+                    pdf_bytes = None
             if pdf_bytes is None:
                 pdf_bytes = rebuild_scanned_pdf(
                     result.source_text,

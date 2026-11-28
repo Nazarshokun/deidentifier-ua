@@ -101,6 +101,15 @@ export async function extractPdfExportErrorMessage(err: unknown): Promise<string
 }
 
 export function extractApiErrorMessage(err: unknown, fallback?: string): string {
+  const message = baseApiErrorMessage(err, fallback)
+  // Unexpected server errors carry a short reference that matches a line in
+  // the app's log file ("Журнал"), so a user can report exactly what failed.
+  const data = isAxiosError(err) ? (err.response?.data as { ref?: unknown } | undefined) : undefined
+  const ref = typeof data?.ref === 'string' ? data.ref : ''
+  return ref ? `${message} ${t('errors.reference', { ref })}` : message
+}
+
+function baseApiErrorMessage(err: unknown, fallback?: string): string {
   if (isAxiosError(err)) {
     const status = err.response?.status
     const data = err.response?.data as { detail?: unknown } | undefined
