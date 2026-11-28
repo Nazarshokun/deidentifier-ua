@@ -81,6 +81,16 @@ jobs:
           hdiutil create -volname Deidentifier -srcfolder build/desktop/dist/Deidentifier.app \
             -srcfolder build/desktop/dist/ІНСТРУКЦІЯ.md -ov -format UDZO Deidentifier-mac.dmg
 
+      - name: Installer (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc desktop\windows-installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item build\desktop\Deidentifier-setup.exe .
+
       - name: Package (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -94,4 +104,5 @@ jobs:
           path: |
             Deidentifier-mac.dmg
             Deidentifier-windows.zip
+            Deidentifier-setup.exe
           if-no-files-found: ignore
