@@ -23,15 +23,51 @@ with the names blacked out**.
 
 ## Download and run
 
-| | |
-|---|---|
-| **macOS** | `Deidentifier-mac.dmg` → drag to Applications → right-click → Open (first time only). |
-| **Windows** | `Deidentifier-setup.exe` → if SmartScreen appears: «Докладніше» → «Виконати все одно». |
+**Downloads:** open the **[Releases](../../releases/latest)** page of this
+repository (right column on the main page → *Releases*) and download the file
+for your computer. The installers are not in the code files themselves.
 
-Step-by-step instructions in Ukrainian: [`desktop/README.uk.md`](desktop/README.uk.md).
-Builds: macOS locally (`desktop/deidentifier.spec`), Windows on GitHub Actions
-(`.github/workflows/desktop-build.yml`, which installs the app and tests the
-installed copy on a scanned page before publishing it).
+### Windows — покроково
+
+1. Відкрийте **[Releases](../../releases/latest)** і завантажте
+   **`Deidentifier-setup.exe`** (у розділі *Assets*).
+2. Двічі клацніть завантажений файл.
+3. Якщо з'явиться синє вікно «ОС Windows захистила цей ПК» — натисніть
+   посилання **Докладніше**, потім кнопку **Виконати все одно**.
+4. Пройдіть кроки інсталятора (права адміністратора не потрібні) і залиште
+   галочку «Запустити Deidentifier».
+5. Далі програма запускається з ярлика **Deidentifier** на робочому столі або в
+   меню «Пуск».
+
+Якщо кнопки «Виконати все одно» немає — комп'ютер керується IT-відділом,
+який забороняє непідписані програми; зверніться до IT.
+
+### macOS — покроково (Apple Silicon, macOS 13+)
+
+1. Відкрийте **[Releases](../../releases/latest)** і завантажте
+   **`Deidentifier-mac.dmg`**.
+2. Двічі клацніть `.dmg`, перетягніть **Deidentifier** у папку
+   **Програми** (Applications).
+3. Перший запуск: у «Програмах» **правий клік** на Deidentifier →
+   **Відкрити** → **Відкрити**. (macOS 15: Системні параметри → Приватність і
+   безпека → **Все одно відкрити**.)
+4. Далі — звичайний подвійний клік.
+
+### Робота з програмою
+
+1. Відкриється маленьке вікно програми і сторінка в браузері.
+2. Перетягніть один або кілька PDF на сторінку → **Анонімізувати**.
+3. Перегляньте результат: імена замінено на `[ОСОБА_1]`, `[ОСОБА_2]`…;
+   клік по типу внизу («Адреса», «Дата»…) → **Приховати всі** / **Залишити всі**.
+4. **Експортувати** → PDF (для сканів — оригінальні сторінки з чорними
+   прямокутниками на іменах) або текст.
+5. Закінчили — **Завершити** у вікні програми. Якщо щось пішло не так —
+   кнопка **Журнал** відкриває файл журналу (без імен і тексту документів).
+
+Детальніше: [`desktop/README.uk.md`](desktop/README.uk.md). How the installers
+are built: macOS locally (`desktop/deidentifier.spec`), Windows on GitHub
+Actions (`.github/workflows/desktop-build.yml`, which installs the app and
+tests the installed copy on a scanned page).
 
 ## How names are found
 
