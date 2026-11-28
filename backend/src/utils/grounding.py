@@ -42,6 +42,28 @@ _NAME_PART_STOPWORDS = {
     "zu",
     "der",
     "und",
+    # Ukrainian salutations, titles and connectors.
+    "пан",
+    "пана",
+    "пану",
+    "паном",
+    "пані",
+    "панна",
+    "лікар",
+    "лікаря",
+    "лікарю",
+    "лікарем",
+    "д-р",
+    "др",
+    "проф",
+    "доц",
+    "акад",
+    "к.мед.н",
+    "д.мед.н",
+    "родина",
+    "та",
+    "і",
+    "й",
 }
 
 
@@ -107,7 +129,7 @@ def ground_mentions(text: str, mentions: list[Mention]) -> tuple[list[EntitySpan
             if partial:
                 metadata["grounding"] = "partial"
             if mention.entity_type == EntityType.PERSON_NAME:
-                metadata["tag_group"] = _person_tag_group(mention.text)
+                metadata["tag_group"] = person_tag_group(mention.text)
             spans.append(
                 EntitySpan(
                     start=start,
@@ -142,15 +164,21 @@ def _ground_name_parts(
         if mention.entity_type != EntityType.PERSON_NAME:
             continue
         tokens = mention.text.split()
-        if len(tokens) < 2:
-            continue
         for token in tokens:
-            cleaned = token.strip(".,;:()")
+            cleaned = token.strip('.,;:()«»"')
             if len(cleaned) < _MIN_NAME_PART_LENGTH:
                 continue
             if cleaned.lower().strip(".") in _NAME_PART_STOPWORDS:
                 continue
-            for start, end in _find_exact(text, cleaned):
+            # Exact parts only for multi-token names (a single token was
+            # grounded as the mention itself); declined forms for every
+            # Cyrillic token — they are what the exact search cannot see.
+            exact = _find_exact(text, cleaned) if len(tokens) >= 2 else []
+            inflected = [span for span in _find_inflected(text, cleaned) if span not in exact]
+            candidates = [(span, "name_part") for span in exact] + [
+                (span, "inflected") for span in inflected
+            ]
+            for (start, end), how in candidates:
                 if not _word_bounded(text, start, end):
                     continue
                 if any(c_start <= start and end <= c_end for c_start, c_end in covered):
@@ -161,10 +189,10 @@ def _ground_name_parts(
                 seen.add(key)
                 covered.append((start, end))
                 metadata: dict[str, str] = {
-                    "grounding": "name_part",
+                    "grounding": how,
                     # Parts inherit their parent mention's tag group so
                     # "Elisabeth" gets the same [PERSON_n] as "Elisabeth Bauer".
-                    "tag_group": _person_tag_group(mention.text),
+                    "tag_group": person_tag_group(mention.text),
                 }
                 if mention.role:
                     metadata["role"] = mention.role
@@ -182,14 +210,23 @@ def _ground_name_parts(
     return extra
 
 
-def _person_tag_group(mention_text: str) -> str:
+def person_tag_group(mention_text: str) -> str:
     """Canonical person key: the mention minus titles/salutations, casefolded.
 
     Makes "Dr. med. Anna Beispiel", "Anna Beispiel" and the name part "Anna"
     share one consistent [PERSON_n] tag across the whole document. Surname-only
     mentions still get their own group (no surname-alone coreference)."""
     tokens = [token.strip(".,;:()") for token in mention_text.split()]
-    core = [t for t in tokens if t and t.lower().strip(".") not in _NAME_PART_STOPWORDS]
+    core = [
+        t
+        for t in tokens
+        if t and t.lower().strip(".") not in _NAME_PART_STOPWORDS and not _INITIAL.fullmatch(t)
+    ]
+    # Declined Ukrainian forms of one name share a key: "Петренка Івана" and
+    # "Петренко Іван" are the same person, so they get the same [ОСОБА_n].
+    core = [
+        _uk_stem(re.sub(f"[{_APOSTROPHES}]", "'", t)) if _CYRILLIC.search(t) else t for t in core
+    ]
     joined = " ".join(core) if core else mention_text
     return re.sub(r"\s+", " ", joined).strip().casefold()
 
@@ -239,6 +276,9 @@ def _locate_fuzzy(text: str, needle: str) -> list[tuple[int, int]]:
         occurrences = _locate(text, variant)
         if occurrences:
             return occurrences
+    occurrences = [span for span in _find_confusable(text, needle) if _word_bounded(text, *span)]
+    if occurrences:
+        return occurrences
     if len(needle) >= 5:
         occurrences = [
             span for span in _find_dehyphenated(text, needle) if _word_bounded(text, *span)
@@ -246,6 +286,120 @@ def _locate_fuzzy(text: str, needle: str) -> list[tuple[int, int]]:
         if occurrences:
             return occurrences
     return []
+
+
+# Latin/Cyrillic look-alikes. OCR engines and LLMs swap them freely in
+# Ukrainian text ("Iван" with a Latin I, "Петренкo" with a Latin o), and the
+# apostrophe of "Мар'яна" comes in at least four code points.
+_CONFUSABLE_GROUPS = [
+    "аa",
+    "еe",
+    "іi",
+    "оo",
+    "рp",
+    "сc",
+    "уy",
+    "хx",
+    "АA",
+    "ВB",
+    "ЕE",
+    "КK",
+    "МM",
+    "НH",
+    "ОO",
+    "РP",
+    "СC",
+    "ТT",
+    "ХX",
+    "ІI",
+    "їï",
+    "'’ʼ`",
+]
+_CONFUSABLE_CLASS = {char: group for group in _CONFUSABLE_GROUPS for char in group}
+
+
+def _confusable_pattern(token: str) -> str:
+    return "".join(
+        f"[{re.escape(_CONFUSABLE_CLASS[char])}]" if char in _CONFUSABLE_CLASS else re.escape(char)
+        for char in token
+    )
+
+
+def _find_confusable(text: str, needle: str) -> list[tuple[int, int]]:
+    """Match treating Latin/Cyrillic homoglyphs and apostrophe variants as
+    equal, with flexible whitespace. Case-sensitive: names stay strict."""
+    tokens = needle.split()
+    if not tokens or not any(char in _CONFUSABLE_CLASS for char in needle):
+        return []
+    pattern = r"\s+".join(_confusable_pattern(token) for token in tokens)
+    return [match.span() for match in re.finditer(pattern, text)]
+
+
+# "О.М." / "О." — initials carry no stem to link declined forms by.
+_INITIAL = re.compile(r"(?:[А-ЯІЇЄҐA-Z]\.?){1,3}")
+_CYRILLIC = re.compile(r"[А-ЯІЇЄҐа-яіїєґ]")
+# Case endings of Ukrainian nouns, adjectival surnames and patronymics, longest
+# first. A name reported once in the nominative ("Петренко Іван Васильович")
+# reappears declined further down ("Івана Васильовича", "Петренку").
+_UK_ENDINGS = (
+    "ові",
+    "еві",
+    "єві",
+    "ого",
+    "ому",
+    "ою",
+    "ею",
+    "єю",
+    "ом",
+    "ем",
+    "єм",
+    "ій",
+    "ої",
+    "ім",
+    "им",
+    "ую",
+    "ий",
+    "а",
+    "я",
+    "у",
+    "ю",
+    "е",
+    "є",
+    "и",
+    "і",
+    "ї",
+    "о",
+    "й",
+    "ь",
+)
+_UK_ENDING_RE = "(?:" + "|".join(_UK_ENDINGS) + ")?"
+_MIN_STEM_LENGTH = 4
+_APOSTROPHES = "'’ʼ`"
+
+
+def _uk_stem(token: str) -> str:
+    for ending in _UK_ENDINGS:
+        if token.endswith(ending) and len(token) - len(ending) >= _MIN_STEM_LENGTH:
+            return token[: -len(ending)]
+    return token
+
+
+def _find_inflected(text: str, token: str) -> list[tuple[int, int]]:
+    """Occurrences of a capitalized Cyrillic name token in any case form.
+
+    Stem + an optional case ending, whole words only and case-sensitive, so a
+    capitalized name never matches the common noun it may also be. Stems
+    shorter than four letters are not inflected at all (too ambiguous)."""
+    if not token[:1].isupper() or not _CYRILLIC.search(token):
+        return []
+    stem = _uk_stem(token)
+    if len(stem) < _MIN_STEM_LENGTH:
+        return []
+    pattern = (
+        rf"(?<![\w{_APOSTROPHES}]){_confusable_pattern(stem)}{_UK_ENDING_RE}"
+        rf"(?![\w{_APOSTROPHES}])"
+    )
+    return [match.span() for match in re.finditer(pattern, text)]
 
 
 def _word_bounded(text: str, start: int, end: int) -> bool:

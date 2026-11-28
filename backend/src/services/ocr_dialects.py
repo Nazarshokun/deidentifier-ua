@@ -28,11 +28,21 @@ from html.parser import HTMLParser
 
 
 class TranscribedLine:
-    """One output line: text plus optional normalized bounding box."""
+    """One output line: text plus optional normalized bounding box.
 
-    def __init__(self, text: str, box: tuple[int, int, int, int] | None = None):
+    `parts` (on-device OCR only): word boxes as (start, end, x1, y1, x2, y2),
+    with start/end character offsets into `text` — what lets the scanned-PDF
+    export black out exactly a name on the original page."""
+
+    def __init__(
+        self,
+        text: str,
+        box: tuple[int, int, int, int] | None = None,
+        parts: list[tuple[int, int, int, int, int, int]] | None = None,
+    ):
         self.text = text
         self.box = box
+        self.parts = parts or []
 
 
 class OcrDialect:

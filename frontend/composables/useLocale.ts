@@ -1,9 +1,10 @@
 // Locale management — mirrors the dark-mode pattern in App.vue: the active
 // locale is persisted to localStorage and reflected on <html lang>. Non-default
 // catalogs are lazy-loaded (dynamic import) so the initial bundle only ships
-// the active language plus the eager German fallback.
+// the active language plus the eager German fallback and Ukrainian default.
 import { computed } from 'vue'
 import {
+  EAGER_LOCALES,
   i18n,
   persistLocale,
   SUPPORTED_LOCALES,
@@ -11,19 +12,21 @@ import {
   type SupportedLocale,
 } from '@/i18n'
 
-// The German entry is never actually awaited (it is bundled eagerly and
-// pre-marked as loaded below); it exists so the map stays exhaustive over
-// SupportedLocale. Hence the build's INEFFECTIVE_DYNAMIC_IMPORT note for
-// de.json — expected, and the same trade-off llmaixweb makes for `en`.
+// The German and Ukrainian entries are never actually awaited (both are
+// bundled eagerly and pre-marked as loaded below); they exist so the map stays
+// exhaustive over SupportedLocale. Hence the build's INEFFECTIVE_DYNAMIC_IMPORT
+// notes for de.json / uk.json — expected, and the same trade-off llmaixweb
+// makes for `en`.
 const messageLoaders: Record<SupportedLocale, () => Promise<{ default: MessageSchema }>> = {
   de: () => import('@/locales/de.json'),
   en: () => import('@/locales/en.json'),
   fr: () => import('@/locales/fr.json'),
   es: () => import('@/locales/es.json'),
+  uk: () => import('@/locales/uk.json'),
 }
 
-// `de` is bundled eagerly by i18n/index.ts, so it starts out loaded.
-const loaded = new Set<SupportedLocale>(['de'])
+// `de` and `uk` are bundled eagerly by i18n/index.ts, so they start out loaded.
+const loaded = new Set<SupportedLocale>(EAGER_LOCALES)
 
 /**
  * Make a locale's catalog available without switching to it — the policy

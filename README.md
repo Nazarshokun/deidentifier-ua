@@ -5,9 +5,19 @@
 
 # Medical Document Anonymizer
 
-A locally deployable web app that anonymizes German clinical documents: drop a
-document (or paste text), click one button, get anonymized text out — with a
-review view showing exactly what was redacted and why.
+A locally deployable web app that anonymizes **Ukrainian clinical PDFs** (German
+remains supported): drop one or more PDFs, click one button, get anonymized text
+and a redacted PDF out — with a review view showing exactly what was redacted
+and why.
+
+This fork of [KatherLab/deidentifier](https://github.com/KatherLab/deidentifier)
+adds Ukrainian rule recognizers (РНОКПП with checksum, УНЗР, passports, +380
+phones, addresses, КНП «…» / відділення / палата, names with patronymics or
+initials), Ukrainian LLM prompts, grounding of declined names ("Петренко" →
+"Петренка") and Latin/Cyrillic look-alikes, Ukrainian placeholders
+(`[ОСОБА_1]`, `[ДАТА_НАРОДЖЕННЯ]`), a Ukrainian interface, Cyrillic-capable PDF
+rebuilds, and PDF-only input by default (`APP_INPUT_FORMATS`,
+`DOCUMENT_LANGUAGE`, `OCR_LANGUAGES` — see the configuration docs).
 
 ![The redacted-PDF preview: the uploaded document with true blackout redaction](docs/assets/screenshots/result-pdf.png)
 

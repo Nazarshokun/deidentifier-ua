@@ -27,6 +27,28 @@ def _normalize(value: str) -> str:
     return _WHITESPACE.sub(" ", value).strip().casefold()
 
 
+_CYRILLIC = re.compile(r"[а-яіїєґ]")
+
+
+def _linked_name_key(key: str, known: dict[str, int]) -> str:
+    """Link a Ukrainian name to the fuller name it is part of.
+
+    "Іван Васильович" (name + patronymic, in any case — the keys are already
+    stemmed) is the "Петренко Іван Васильович" seen before it, so both get the
+    same [ОСОБА_n]. Only Cyrillic keys of at least two tokens: a bare first
+    name or surname is too ambiguous to merge, and German names keep their
+    one-key-per-spelling behaviour."""
+    if key in known or not _CYRILLIC.search(key):
+        return key
+    tokens = set(key.split())
+    if len(tokens) < 2:
+        return key
+    for candidate in known:
+        if tokens < set(candidate.split()):
+            return candidate
+    return key
+
+
 def apply_policy(
     text: str,
     spans: list[EntitySpan],
@@ -76,6 +98,7 @@ def apply_policy(
             # tag_group (set by LLM grounding) links title variants and name
             # parts of the same person to one tag; fall back to the text.
             key = str(span.metadata.get("tag_group") or _normalize(span.text))
+            key = _linked_name_key(key, tag_numbers)
             if key not in tag_numbers:
                 tag_numbers[key] = len(tag_numbers) + 1
             replacement = labels.consistent_tag(tag_numbers[key])

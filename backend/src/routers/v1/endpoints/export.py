@@ -13,6 +13,7 @@ a finding the anonymized *text* download carries too (a passage the reviewer
 kept that also occurs in redacted form): that one is refused with
 `forceable: true` and exported only after the reviewer confirms it."""
 
+import asyncio
 import hashlib
 import json
 
@@ -35,9 +36,11 @@ from ....utils.extraction import ExtractionError, LayoutLine, extract_document
 from ....utils.ocr_profiles import OcrProfileError, resolve_vision_ocr_profile
 from ....utils.pdf_export import (
     ExportError,
+    OriginalExportUnavailableError,
     export_detail,
     rebuild_scanned_pdf,
     redact_native_pdf,
+    redact_scanned_original,
     render_pdf_pages,
 )
 from ....utils.pipeline import rerun_with_overrides, run_anonymization
@@ -204,16 +207,33 @@ async def export_pdf(
                 force=force_export,
             )
         elif source_type == "pdf-ocr":
-            pdf_bytes = rebuild_scanned_pdf(
-                result.source_text,
-                layout,
-                result.entities,
-                page_count,
-                areas=redact_areas,
-                bars=redaction_bars,
-                expected_text=result.anonymized_text,
-                force=force_export,
-            )
+            pdf_bytes = None
+            if settings.SCANNED_PDF_EXPORT == "original":
+                try:
+                    pdf_bytes = await asyncio.to_thread(
+                        redact_scanned_original,
+                        data,
+                        result.source_text,
+                        layout,
+                        result.entities,
+                        settings,
+                        redact_areas,
+                        expected_text=result.anonymized_text,
+                        force=force_export,
+                    )
+                except OriginalExportUnavailableError:
+                    pdf_bytes = None  # no measured positions: reconstruction
+            if pdf_bytes is None:
+                pdf_bytes = rebuild_scanned_pdf(
+                    result.source_text,
+                    layout,
+                    result.entities,
+                    page_count,
+                    areas=redact_areas,
+                    bars=redaction_bars,
+                    expected_text=result.anonymized_text,
+                    force=force_export,
+                )
         else:
             raise HTTPException(
                 status_code=415, detail="Redacted-PDF export is available for PDF uploads only."

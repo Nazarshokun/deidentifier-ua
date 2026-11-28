@@ -45,6 +45,7 @@ is excluded because it is not distributed.
 | numpy              | 2.5.4      | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0               | https://numpy.org                                                                  |
 | pypdfium2          | 5.14.0     | BSD-3-Clause, Apache-2.0, dependency licenses                    | https://github.com/pypdfium2-team/pypdfium2                                        |
 | pymupdf            | 2.1        | Dual Licensed - GNU AFFERO GPL 3.0 or Artifex Commercial License | https://github.com/pymupdf/pymupdf                                                 |
+| pymupdf-fonts      | 1.0.5      | Fonts under SIL Open Font License 1.1 (Noto Sans used for PDF rebuilds) | https://github.com/pymupdf/pymupdf-fonts                                           |
 | PyJWT              | 2.15.1     | MIT                                                              | https://github.com/jpadilla/pyjwt                                                  |
 | annotated-doc      | 0.0.5      | MIT                                                              | https://github.com/fastapi/annotated-doc                                           |
 | annotated-types    | 0.8.0      | MIT                                                              | https://github.com/annotated-types/annotated-types                                 |
@@ -171,3 +172,9 @@ is excluded because it is not distributed.
 - [vite@8.3.5](https://github.com/vitejs/vite) - MIT
 - [vue-i18n@11.4.18](https://github.com/intlify/vue-i18n) - MIT
 - [vue@3.5.44](https://github.com/vuejs/core) - MIT
+
+## Data
+
+| Component | License | Source |
+|---|---|---|
+| Ukrainian first-name and surname lists (`backend/src/utils/data/`) derived from VESUM / dict_uk `names-anim.lst` | GPL-3.0 | https://github.com/brown-uk/dict_uk |

@@ -15,7 +15,8 @@
     "de": "Deutsch",
     "en": "English",
     "fr": "Français",
-    "es": "Español"
+    "es": "Español",
+    "uk": "Українська"
   },
   "banner": {
     "label": "Aviso para todo el sistema"
@@ -65,8 +66,11 @@
   },
   "input": {
     "dropzone_label": "Seleccionar archivos o arrastrarlos aquí",
+    "dropzone_label_pdf": "Seleccione archivos PDF o arrástrelos aquí",
     "dropzone_prompt": "Arrastre archivos aquí o haga clic para seleccionarlos",
-    "dropzone_hint": "PDF, DOCX o TXT: varios archivos se procesan en paralelo",
+    "dropzone_prompt_pdf": "Arrastre archivos PDF aquí o haga clic para seleccionarlos",
+    "dropzone_hint": "{formats}: varios archivos se procesan en paralelo",
+    "dropzone_hint_pdf": "Solo documentos PDF: varios archivos se procesan en paralelo",
     "dropzone_add_more": "Arrastre más archivos aquí o haga clic para añadirlos",
     "remove_file": "Quitar {name}",
     "clear_files": "Quitar todos",
@@ -82,7 +86,8 @@
     "submit": "Anonimizar",
     "submit_many": "Anonimizar {count} documentos",
     "disclaimer": "Los documentos se procesan localmente en esta instalación. El resultado no acredita una anonimización jurídicamente válida.",
-    "unsupported_file": "Tipo de archivo no admitido: {name}. Se permiten .txt, .pdf y .docx.",
+    "unsupported_file": "Tipo de archivo no admitido: {name}. Formatos permitidos: {formats}.",
+    "unsupported_file_pdf": "Tipo de archivo no admitido: {name}. Solo se aceptan archivos PDF.",
     "pasted_text": "Texto pegado"
   },
   "policy": {

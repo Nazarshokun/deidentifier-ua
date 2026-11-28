@@ -35,6 +35,7 @@ from .notices import (
 # pymupdf itself is imported lazily inside that module's export functions.
 from .pdf_export import preserved_texts_at_risk
 from .policy import merge_policy, resolve_output_language
+from .propagation import propagate_spans
 from .resolver import resolve_spans
 from .transformation import apply_policy
 
@@ -73,6 +74,7 @@ async def run_anonymization(
         all_spans.extend(valid)
         detection_warnings.extend(outcome.warnings)
         detection_warnings.extend(span_warnings)
+    all_spans.extend(propagate_spans(text, all_spans))
     detection_ms = (time.perf_counter() - t0) * 1000
 
     recheck_enabled = "llm" in settings.detector_names and settings.LLM_RECHECK_ENABLED

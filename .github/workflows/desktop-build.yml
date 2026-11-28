@@ -1,0 +1,97 @@
+# Builds the double-click desktop app for macOS (Apple Silicon) and Windows.
+# Run it from the Actions tab ("Run workflow"); the finished downloads appear
+# as artifacts of the run. No secrets or documents are involved.
+name: desktop-build
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["desktop-v*"]
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Build the interface
+        run: |
+          npm ci
+          npm run build
+
+      - name: Python environment
+        run: uv sync --locked --group desktop
+
+      - name: Tesseract language data (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          mkdir -p desktop/tessdata
+          for lang in ukr eng; do
+            curl -fsSL -o desktop/tessdata/$lang.traineddata \
+              https://github.com/tesseract-ocr/tessdata_best/raw/main/$lang.traineddata
+          done
+
+      - name: Bundle
+        run: uv run --group desktop pyinstaller --noconfirm --distpath build/desktop/dist --workpath build/desktop/work desktop/deidentifier.spec
+
+      - name: Smoke test (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          # A scanned copy of the synthetic test letter: exercises Tesseract (ukr).
+          uv run python - <<'PY'
+          import io, pypdfium2
+          from PIL import Image
+          pdf = pypdfium2.PdfDocument("backend/tests/files/synthetic_discharge_uk.pdf")
+          image = pdf[0].render(scale=200 / 72).to_pil().convert("RGB")
+          image.save("scan.pdf", format="PDF", resolution=200)
+          PY
+          DEIDENTIFIER_HEADLESS=1 BROWSER=none build/desktop/dist/Deidentifier/Deidentifier.exe &
+          for i in $(seq 1 90); do curl -fs http://127.0.0.1:47815/health/live && break; sleep 2; done
+          curl -fs http://127.0.0.1:47815/api/v1/status
+          curl -fs -F "file=@scan.pdf;type=application/pdf" -F output_language=uk \
+            http://127.0.0.1:47815/api/v1/anonymize -o result.json
+          uv run python - <<'PY'
+          import json
+          result = json.load(open("result.json", encoding="utf-8"))
+          text = result["anonymized_text"]
+          print("source:", result["source_type"], "status:", result["validation"]["status"])
+          assert result["source_type"] == "pdf-ocr", result["source_type"]
+          assert "[ОСОБА_1]" in text, text[:500]
+          for name in ("Петренко", "Мельник"):
+              assert name not in text, name
+          print("Windows OCR + name masking OK")
+          PY
+
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          cp desktop/README.uk.md build/desktop/dist/ІНСТРУКЦІЯ.md
+          hdiutil create -volname Deidentifier -srcfolder build/desktop/dist/Deidentifier.app \
+            -srcfolder build/desktop/dist/ІНСТРУКЦІЯ.md -ov -format UDZO Deidentifier-mac.dmg
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Copy-Item desktop/README.uk.md build/desktop/dist/Deidentifier/ІНСТРУКЦІЯ.md
+          Compress-Archive -Path build/desktop/dist/Deidentifier -DestinationPath Deidentifier-windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Deidentifier-${{ runner.os }}
+          path: |
+            Deidentifier-mac.dmg
+            Deidentifier-windows.zip
+          if-no-files-found: ignore

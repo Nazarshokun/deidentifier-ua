@@ -53,6 +53,7 @@ def test_export_filename_matches_the_catalog(language):
     assert EXPORT_FILENAMES[language] == _catalog(language)["result"]["export"]["filename"]
 
 
+@pytest.mark.uk_defaults
 def test_resolve_output_language_falls_back_instead_of_failing():
     # A cosmetic setting must never take a document down.
     assert resolve_output_language(None) is DEFAULT_OUTPUT_LANGUAGE

@@ -542,7 +542,7 @@ def test_rebuild_bars_leave_generalized_replacements_readable():
     assert _black_bar_count(output) == 0
 
 
-def test_rebuild_wraps_paragraph_boxes_and_maps_bullets():
+def test_rebuild_wraps_paragraph_boxes_and_keeps_bullets():
     from pypdf import PdfReader
 
     paragraph = (
@@ -555,11 +555,10 @@ def test_rebuild_wraps_paragraph_boxes_and_maps_bullets():
     layout = [LayoutLine(page_number=1, x1=100, y1=100, x2=900, y2=160, start=0, end=len(source))]
     output = rebuild_scanned_pdf(source, layout, [], page_count=1)
     extracted = "\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(output)).pages)
-    # All words survive (wrapped, not truncated), bullet mapped to "-".
+    # All words survive (wrapped, not truncated); the Unicode font keeps the bullet.
     for word in ("Patientin", "Allgemeinzustand", "empfohlen"):
         assert word in extracted
-    assert "•" not in extracted
-    assert "- Die Patientin" in extracted.replace("\n", " ")
+    assert "• Die Patientin" in extracted.replace("\n", " ")
 
 
 def test_rebuild_without_layout_exports_in_reading_order():

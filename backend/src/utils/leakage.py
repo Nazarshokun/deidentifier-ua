@@ -31,10 +31,18 @@ from .rules import RuleBasedDetector
 # for residuals would flood the result with false alarms.
 _MIN_RESIDUAL_LENGTH = 4
 
-# "Patient: Something" where Something is not a replacement tag.
-_LABELLED_FIELD_RE = re.compile(
-    r"(?:Patient(?:in)?|Name|Anschrift|Adresse|Wohnhaft)\s*:\s*(?!\[)([A-ZÄÖÜ][^\n]{2,40})"
+# "Patient: Something" where Something is not a replacement tag. Name labels
+# always; address labels only when addresses are being masked at all.
+_NAME_FIELD_LABELS = (
+    r"Patient(?:in)?|Name|ПІБ|П\.\s?І\.\s?Б\.|Пацієнт(?:ка)?|Хвор(?:ий|а)"
+    r"|Прізвище(?:,?\s+ім['’ʼ]я(?:,?\s+по\s+батькові)?)?"
 )
+_ADDRESS_FIELD_LABELS = (
+    r"Anschrift|Adresse|Wohnhaft|Адреса|Місце\s+проживання|Проживає|Зареєстрован(?:ий|а)"
+)
+_FIELD_VALUE = r"\s*:\s*(?!\[)([A-ZÄÖÜА-ЯІЇЄҐ][^\n]{2,40})"
+_NAME_FIELD_RE = re.compile(rf"(?:{_NAME_FIELD_LABELS}){_FIELD_VALUE}")
+_LABELLED_FIELD_RE = re.compile(rf"(?:{_NAME_FIELD_LABELS}|{_ADDRESS_FIELD_LABELS}){_FIELD_VALUE}")
 
 
 async def validate_output(
@@ -97,7 +105,12 @@ async def validate_output(
         )
 
     # 3. Suspicious labelled fields followed by non-redacted content.
-    for match in _LABELLED_FIELD_RE.finditer(anonymized):
+    field_re = (
+        _NAME_FIELD_RE
+        if active_policy.get(EntityType.ADDRESS) == TransformationType.PRESERVE
+        else _LABELLED_FIELD_RE
+    )
+    for match in field_re.finditer(anonymized):
         start, end = match.span(1)
         warnings.append(
             validation_warning(

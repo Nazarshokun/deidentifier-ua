@@ -1,4 +1,8 @@
-"""German-oriented rule-based recognizers for structured identifiers.
+"""Rule-based recognizers: the German set below plus the Ukrainian set in
+`rules_uk.py`. Both always run — recall over precision, and the patterns of
+one language practically never fire on text in the other.
+
+German-oriented rule-based recognizers for structured identifiers.
 
 Context-aware where possible: a bare number never becomes an identifier unless
 it appears near an appropriate label. All offsets are code points into the
@@ -6,33 +10,16 @@ unmodified source text.
 """
 
 import re
-from dataclasses import dataclass, field
 
 from ..schemas.entities import EntitySpan, EntityType
 from .detector_base import DetectionOutcome
+from .grounding import person_tag_group
+from .name_gazetteer import gazetteer_names
+from .rule_base import HSPACE, HSPACE_CHARS, Rule
+from .rules_uk import UK_RULES, VALIDATORS
 
-
-@dataclass(frozen=True)
-class Rule:
-    rule_id: str
-    pattern: re.Pattern[str]
-    entity_type: EntityType
-    confidence: float
-    group: int = 0
-    metadata: dict[str, str] = field(default_factory=dict)
-
-
-# Horizontal whitespace only. A field never runs past the end of its line: with
-# plain `\s` a multi-word city swallows the first word of the line below
-# ("01307 Dresden\nPat"), and a wrapped phone number swallows the digits after
-# the break. Not `[ \t]` — text extracted from PDFs is full of non-breaking
-# spaces, and those do separate words.
-_HSPACE = r"[^\S\r\n]"
-# The same idea for use INSIDE another character class, where `_HSPACE` cannot
-# go — a negated class does not nest, it would silently degrade into literals.
-# Spelled out rather than derived: space, tab, and the non-breaking space that
-# PDF extraction and typeset phone numbers are full of.
-_HSPACE_CHARS = r" \t\xa0"
+_HSPACE = HSPACE
+_HSPACE_CHARS = HSPACE_CHARS
 
 _DAY = r"(?:0?[1-9]|[12]\d|3[01])"
 _MONTH_NUM = r"(?:0?[1-9]|1[0-2])"
@@ -99,7 +86,8 @@ RULES: list[Rule] = [
     ),
     Rule(
         "de.url.v1",
-        re.compile(r"\bhttps?://[^\s<>\"']+|\bwww\.[^\s<>\"']+", re.IGNORECASE),
+        # Trailing sentence punctuation is not part of the address.
+        re.compile(r"\b(?:https?://|www\.)[^\s<>\"']*[^\s<>\"'.,;:!?)]", re.IGNORECASE),
         EntityType.URL,
         0.95,
     ),
@@ -199,6 +187,9 @@ RULES: list[Rule] = [
     ),
 ]
 
+DE_RULES = RULES
+RULES = DE_RULES + UK_RULES
+
 
 class RuleBasedDetector:
     name = "rules"
@@ -211,6 +202,8 @@ class RuleBasedDetector:
                 start, end = match.span(rule.group)
                 if start == end:
                     continue
+                if rule.validator and not VALIDATORS[rule.validator](text[start:end]):
+                    continue
                 spans.append(
                     EntitySpan(
                         start=start,
@@ -219,7 +212,18 @@ class RuleBasedDetector:
                         entity_type=rule.entity_type,
                         confidence=rule.confidence,
                         detector=self.name,
-                        metadata={"rule_id": rule.rule_id, **rule.metadata},
+                        metadata={
+                            "rule_id": rule.rule_id,
+                            **rule.metadata,
+                            **(
+                                {"tag_group": person_tag_group(text[start:end])}
+                                if rule.entity_type == EntityType.PERSON_NAME
+                                else {}
+                            ),
+                        },
                     )
                 )
+        for span in gazetteer_names(text):
+            span.metadata["tag_group"] = person_tag_group(span.text)
+            spans.append(span)
         return DetectionOutcome(spans=spans)

@@ -30,11 +30,12 @@ class DoclingServeClient:
         *,
         do_ocr: bool,
         force_ocr: bool = False,
+        ocr_languages: list[str] | None = None,
     ) -> str:
         """Convert a PDF to text; with do_ocr=True Tesseract OCR is used."""
         endpoint = f"{self.base_url}/v1/convert/file"
         files = {"files": (filename, file_content, "application/pdf")}
-        data: dict[str, str] = {
+        data: dict[str, str | list[str]] = {
             "from_formats": "pdf",
             "to_formats": "md",
             "do_ocr": str(do_ocr).lower(),
@@ -44,6 +45,10 @@ class DoclingServeClient:
         }
         if do_ocr:
             data["ocr_preset"] = "tesseract"
+            if ocr_languages:
+                # Without it Tesseract reads Cyrillic with the English model
+                # and the detectors get garbage to work on.
+                data["ocr_lang"] = ocr_languages
         else:
             data["image_export_mode"] = "placeholder"
 

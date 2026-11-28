@@ -138,7 +138,7 @@ export interface CustomRules {
  * must not rewrite the placeholders of a finished document. Same set as the
  * UI's `SupportedLocale` (asserted in `i18n/index.test.ts`).
  */
-export type OutputLanguage = 'de' | 'en' | 'fr' | 'es'
+export type OutputLanguage = 'de' | 'en' | 'fr' | 'es' | 'uk'
 
 export interface AnonymizeTextRequest {
   text: string
@@ -288,4 +288,12 @@ export interface StatusResponse {
   external_endpoint_warning: boolean
   limits: StatusLimits
   banner: Banner | null
+  /**
+   * Input kinds this deployment accepts ("pdf", "docx", "txt", "paste").
+   * Optional for older backends; missing means `["pdf"]`.
+   */
+  input_formats?: string[]
 }
+
+/** An input kind the frontend knows how to offer: a file format or pasted text. */
+export type InputFormat = 'pdf' | 'docx' | 'txt' | 'paste'

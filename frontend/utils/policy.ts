@@ -17,20 +17,24 @@ import {
 } from '@/utils/placeholders'
 import type { EntityType, OutputLanguage, PolicyMap, TransformationType } from '@/types/anonymizer'
 
-/** Must mirror backend DEFAULT_POLICY exactly (recall-first defaults). */
+/**
+ * Must mirror backend DEFAULT_POLICY exactly: only names are replaced by
+ * default; every other type is detected, shown, and kept unless the reviewer
+ * switches it to masking.
+ */
 export const DEFAULT_POLICY: Record<EntityType, TransformationType> = {
   PERSON_NAME: 'CONSISTENT_TAG',
-  DATE_OF_BIRTH: 'TYPE_MASK',
+  DATE_OF_BIRTH: 'PRESERVE',
   OTHER_DATE: 'PRESERVE',
-  AGE: 'TYPE_MASK',
-  ADDRESS: 'TYPE_MASK',
-  PHONE: 'TYPE_MASK',
-  EMAIL: 'TYPE_MASK',
-  URL: 'TYPE_MASK',
-  ID_NUMBER: 'TYPE_MASK',
-  ORGANIZATION: 'TYPE_MASK',
-  PROFESSION: 'TYPE_MASK',
-  OTHER_PII: 'TYPE_MASK',
+  AGE: 'PRESERVE',
+  ADDRESS: 'PRESERVE',
+  PHONE: 'PRESERVE',
+  EMAIL: 'PRESERVE',
+  URL: 'PRESERVE',
+  ID_NUMBER: 'PRESERVE',
+  ORGANIZATION: 'PRESERVE',
+  PROFESSION: 'PRESERVE',
+  OTHER_PII: 'PRESERVE',
 }
 
 /** Catalog key of the dropdown label for each transformation. */

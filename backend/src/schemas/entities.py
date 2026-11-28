@@ -41,6 +41,7 @@ class OutputLanguage(StrEnum):
     EN = "en"
     FR = "fr"
     ES = "es"
+    UK = "uk"
 
 
 class SpanStatus(StrEnum):

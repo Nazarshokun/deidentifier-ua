@@ -24,7 +24,7 @@
       "
       role="button"
       tabindex="0"
-      :aria-label="t('input.dropzone_label')"
+      :aria-label="pdfOnly ? t('input.dropzone_label_pdf') : t('input.dropzone_label')"
       @click="openFilePicker"
       @keydown.enter.prevent="openFilePicker"
       @keydown.space.prevent="openFilePicker"
@@ -35,7 +35,7 @@
       <input
         ref="fileInput"
         type="file"
-        accept=".txt,.pdf,.docx"
+        :accept="accept"
         multiple
         class="hidden"
         @change="onFileChange"
@@ -43,8 +43,10 @@
       <div class="flex flex-col items-center gap-2">
         <UploadCloud class="h-10 w-10 text-content-subtle" aria-hidden="true" />
         <template v-if="selectedFiles.length === 0">
-          <p class="text-sm font-medium text-content">{{ t('input.dropzone_prompt') }}</p>
-          <p class="text-xs text-content-subtle">{{ t('input.dropzone_hint') }}</p>
+          <p class="text-sm font-medium text-content">
+            {{ pdfOnly ? t('input.dropzone_prompt_pdf') : t('input.dropzone_prompt') }}
+          </p>
+          <p class="text-xs text-content-subtle">{{ dropzoneHint }}</p>
         </template>
         <template v-else>
           <ul class="w-full max-w-md space-y-1 text-left">
@@ -78,8 +80,9 @@
       </div>
     </div>
 
-    <!-- Divider -->
-    <div class="flex items-center gap-3" aria-hidden="true">
+    <!-- Divider + paste textarea: only when the deployment accepts pasted
+         text (input_formats contains "paste"; the default is PDF only). -->
+    <div v-if="pasteEnabled" class="flex items-center gap-3" aria-hidden="true">
       <div class="h-px flex-1 bg-(--color-default-border)"></div>
       <span class="text-xs uppercase tracking-wide text-content-subtle">{{
         t('input.divider')
@@ -87,8 +90,7 @@
       <div class="h-px flex-1 bg-(--color-default-border)"></div>
     </div>
 
-    <!-- Paste textarea -->
-    <div>
+    <div v-if="pasteEnabled">
       <label for="paste-text" class="sr-only">{{ t('input.paste_label') }}</label>
       <textarea
         id="paste-text"
@@ -151,8 +153,16 @@ import ProcessingCard from '@/components/anonymizer/ProcessingCard.vue'
 import { useSessionStore } from '@/stores/session'
 import { useToast } from '@/composables/useToast'
 import { formatDecimal } from '@/utils/format'
+import { INTL_LOCALES, type SupportedLocale } from '@/i18n'
+import {
+  acceptedExtensions,
+  fileFormats,
+  isAcceptedFile,
+  isPdfOnly,
+  resolveInputFormats,
+} from '@/utils/inputFormats'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const session = useSessionStore()
 const toast = useToast()
 
@@ -162,9 +172,30 @@ const pastedText = ref('')
 const dragActive = ref(false)
 const advancedOpen = ref(false)
 
+// What this deployment accepts (status `input_formats`; PDF only by default).
+const inputFormats = computed(() => resolveInputFormats(session.status))
+const pdfOnly = computed(() => isPdfOnly(inputFormats.value))
+const pasteEnabled = computed(() => inputFormats.value.includes('paste'))
+const accept = computed(() => acceptedExtensions(inputFormats.value).join(','))
+
+/** "PDF, DOCX und TXT" — the accepted file formats as a localized list. */
+const formatList = computed(() => {
+  const names = fileFormats(inputFormats.value).map((format) => format.toUpperCase())
+  const tag = INTL_LOCALES[locale.value as SupportedLocale] ?? locale.value
+  return new Intl.ListFormat(tag, { type: 'conjunction' }).format(names)
+})
+
+const dropzoneHint = computed(() =>
+  pdfOnly.value
+    ? t('input.dropzone_hint_pdf')
+    : t('input.dropzone_hint', { formats: formatList.value }),
+)
+
+const hasPastedText = computed(() => pasteEnabled.value && pastedText.value.trim().length > 0)
+
 const loading = computed(() => session.phase === 'loading')
 const canSubmit = computed(
-  () => !loading.value && (selectedFiles.value.length > 0 || pastedText.value.trim().length > 0),
+  () => !loading.value && (selectedFiles.value.length > 0 || hasPastedText.value),
 )
 
 const submitLabel = computed(() =>
@@ -184,16 +215,14 @@ function openFilePicker() {
   fileInput.value?.click()
 }
 
-const ACCEPTED_EXTENSIONS = ['.txt', '.pdf', '.docx']
-
 function acceptFiles(files: Iterable<File>) {
   for (const file of files) {
-    const name = file.name.toLowerCase()
-    const isAccepted =
-      ACCEPTED_EXTENSIONS.some((extension) => name.endsWith(extension)) ||
-      file.type === 'text/plain'
-    if (!isAccepted) {
-      toast.error(t('input.unsupported_file', { name: file.name }))
+    if (!isAcceptedFile(file, inputFormats.value)) {
+      toast.error(
+        pdfOnly.value
+          ? t('input.unsupported_file_pdf', { name: file.name })
+          : t('input.unsupported_file', { name: file.name, formats: formatList.value }),
+      )
       continue
     }
     selectedFiles.value.push(file)
@@ -223,14 +252,15 @@ function clearFiles() {
 
 /**
  * Start the batch: one document per selected file (all processed in
- * parallel), or a single document for pasted text. Processing errors surface
+ * parallel), or a single document for pasted text (when the deployment
+ * accepts it). Processing errors surface
  * per document in the result view — no toast handling needed here.
  */
 function submit() {
   if (!canSubmit.value) return
   if (selectedFiles.value.length > 0) {
     session.submitFiles([...selectedFiles.value])
-  } else {
+  } else if (hasPastedText.value) {
     session.submitText(pastedText.value)
   }
   selectedFiles.value = []

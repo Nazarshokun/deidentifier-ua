@@ -12,9 +12,10 @@ app.use(i18n)
 // Load the detected locale's catalog (and set <html lang>) before mount so the
 // first paint is already localized. The locale follows the browser language
 // (see detectInitialLocale in i18n/index.ts) unless the user saved an explicit
-// choice — auto-detection is not persisted, only an explicit switch is. German
-// is bundled eagerly, so this resolves synchronously for German and after a
-// small dynamic import for the other languages.
+// choice — auto-detection is not persisted, only an explicit switch is.
+// Ukrainian (the default) and German (the fallback) are bundled eagerly, so
+// this resolves synchronously for them and after a small dynamic import for
+// the other languages.
 applyLocale(i18n.global.locale.value as SupportedLocale, false).finally(() => {
   app.mount('#app')
 })

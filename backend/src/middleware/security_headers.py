@@ -10,7 +10,9 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
-        response.headers["Content-Security-Policy"] = "default-src 'self'"
+        # setdefault: the desktop build serves the SPA itself with its own,
+        # wider policy (inline styles, the redacted-PDF blob preview).
+        response.headers.setdefault("Content-Security-Policy", "default-src 'self'")
         if request.url.path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
             response.headers["Pragma"] = "no-cache"

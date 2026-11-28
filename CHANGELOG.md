@@ -11,6 +11,15 @@ documentation, and CI work are left out.
 
 ## [Unreleased]
 
+### Added
+
+- Ukrainian documents: Ukrainian rule recognizers (РНОКПП with checksum, УНЗР, passports, +380 phones, addresses, КНП/відділення, patronymic and initial names), Ukrainian LLM prompts via `DOCUMENT_LANGUAGE`, declined-name and Latin/Cyrillic look-alike grounding, Ukrainian placeholders (`[ОСОБА_1]`) and a Ukrainian interface; see [Configuration](docs/operations/configuration.md#detectors).
+- `APP_INPUT_FORMATS` (default `pdf`) limits accepted inputs; `OCR_LANGUAGES` sets the Tesseract languages.
+
+### Changed
+
+- The app now defaults to Ukrainian output, a Ukrainian interface and PDF-only input. Rebuilt scanned PDFs are typeset with an embedded Noto Sans font, so Cyrillic text is no longer reduced to `?`.
+
 ## [0.5.0] — 2026-11-04
 
 ### Added

@@ -114,7 +114,7 @@ async def test_force_ocr_routes_text_pdf_through_ocr_engine(monkeypatch):
     # is the OCR output (source_type "pdf-ocr"), not the embedded text layer.
     from backend.src.services import docling_serve_client
 
-    async def fake_convert(self, data, filename, *, do_ocr=False, force_ocr=False):
+    async def fake_convert(self, data, filename, *, do_ocr=False, force_ocr=False, **_):
         assert do_ocr and force_ocr
         return "OCR: Herr Mustermann"
 

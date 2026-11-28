@@ -39,3 +39,7 @@ backend/.env.*
 # Claude Code session settings
 .claude/
 .mcp.json
+
+# Desktop app build output
+build/
+desktop/tessdata/

@@ -31,6 +31,7 @@ rather than against an empty page, because the two are not the same claim:
 """
 
 import base64
+import functools
 import io
 import re
 
@@ -43,7 +44,15 @@ from .safe_logging import get_safe_logger
 logger = get_safe_logger(__name__)
 
 _PAGE_A4 = (595.28, 841.89)
-_RECONSTRUCTION_NOTICE = "Maschinell rekonstruiertes und anonymisiertes Dokument"
+_RECONSTRUCTION_NOTICE = (
+    "Машинно відтворений та анонімізований документ · "
+    "Maschinell rekonstruiertes und anonymisiertes Dokument"
+)
+# The rebuild typesets Cyrillic (Ukrainian text and placeholders), which the
+# base-14 Helvetica cannot: it is limited to latin-1. Noto Sans ships with
+# pymupdf-fonts as TrueType, so reportlab can embed it and Pillow can render it.
+_FONT = "DeidSans"
+_FONT_ITALIC = "DeidSans-Italic"
 _MIN_SEARCH_LENGTH = 2
 # Needles up to this length (e.g. an age "28") are matched as WHOLE WORDS:
 # substring search would black out every embedded occurrence ("2028"), while
@@ -536,7 +545,7 @@ def _redact_native_raster(
                     draw.rectangle(pixel_box, fill="white")
                     box_height = pixel_box[3] - pixel_box[1]
                     size = max(int(box_height * 0.9), 10)
-                    font = ImageFont.load_default(size=size)
+                    font = ImageFont.truetype(io.BytesIO(_font_bytes()), size)
                     draw.text(
                         (pixel_box[0] + 2, pixel_box[1] + box_height * 0.05),
                         replacement,
@@ -759,6 +768,7 @@ def rebuild_scanned_pdf(
         # with only the notice on it could not be the document the user reviewed.
         raise ExportError(EXPORT_FAILED)
 
+    _register_fonts()
     width, height = _PAGE_A4
     buffer = io.BytesIO()
     pdf = canvas.Canvas(buffer, pagesize=_PAGE_A4)
@@ -767,13 +777,13 @@ def rebuild_scanned_pdf(
 
     for page_number in range(1, pages + 1):
         pdf.setFillColor(grey)
-        pdf.setFont("Helvetica-Oblique", 7)
+        pdf.setFont(_FONT_ITALIC, 7)
         pdf.drawString(24, height - 16, _RECONSTRUCTION_NOTICE)
         pdf.setFillColorRGB(0, 0, 0)
         for line in layout:
             if line.page_number != page_number:
                 continue
-            text = _latin1_safe(anonymize_line(source_text, line.start, line.end, entities))
+            text = _font_safe(anonymize_line(source_text, line.start, line.end, entities))
             if not text.strip():
                 continue
             box_width = max((line.x2 - line.x1) / 1000 * width, 30.0)
@@ -781,7 +791,7 @@ def rebuild_scanned_pdf(
             font_size, wrapped = _fit_text(text, box_width, box_height)
             x = line.x1 / 1000 * width
             top = line.y1 / 1000 * height
-            pdf.setFont("Helvetica", font_size)
+            pdf.setFont(_FONT, font_size)
             for index, wrapped_line in enumerate(wrapped):
                 baseline = height - top - (index + 1) * font_size * _LINE_SPACING + font_size * 0.2
                 pdf.drawString(x, baseline, wrapped_line)
@@ -821,7 +831,7 @@ def _bar_tokens(entities: list[AppliedEntity]) -> list[str]:
     keep their original text and are not replacements at all.
     """
     tokens = {
-        _latin1_safe(entity.replacement)
+        _font_safe(entity.replacement)
         for entity in entities
         if entity.replacement
         and entity.status not in (SpanStatus.PRESERVED, SpanStatus.GENERALIZED)
@@ -845,8 +855,8 @@ def _draw_bars(pdf, text: str, tokens: list[str], x: float, baseline: float, siz
         position = text.find(token)
         while position != -1:
             padding = size * _BAR_PADDING
-            start = x + stringWidth(text[:position], "Helvetica", size) - padding
-            token_width = stringWidth(token, "Helvetica", size) + 2 * padding
+            start = x + stringWidth(text[:position], _FONT, size) - padding
+            token_width = stringWidth(token, _FONT, size) + 2 * padding
             pdf.rect(
                 start,
                 baseline - size * _BAR_DESCENT,
@@ -869,11 +879,11 @@ def _fit_text(text: str, box_width: float, box_height: float) -> tuple[float, li
     for size in _FONT_CANDIDATES:
         if size > box_height:
             continue
-        wrapped = simpleSplit(text, "Helvetica", size, box_width)
+        wrapped = simpleSplit(text, _FONT, size, box_width)
         if len(wrapped) * size * _LINE_SPACING <= box_height * 1.2:
             return size, wrapped
     size = _FONT_CANDIDATES[-1]
-    return size, simpleSplit(text, "Helvetica", size, box_width)
+    return size, simpleSplit(text, _FONT, size, box_width)
 
 
 def anonymize_line(
@@ -900,28 +910,55 @@ def anonymize_line(
     return "".join(parts)
 
 
-# Common characters outside latin-1 that OCR output contains regularly.
-_UNICODE_FALLBACKS = str.maketrans(
-    {
-        "•": "-",  # bullet
-        "▪": "-",
-        "–": "-",  # en dash
-        "—": "-",  # em dash
-        "‘": "'",
-        "’": "'",
-        "“": '"',
-        "”": '"',
-        "„": '"',
-        "…": "...",
-        " ": " ",  # non-breaking space
-        "→": "->",
-    }
-)
+# Characters OCR output contains that the embedded font may lack.
+_UNICODE_FALLBACKS = {
+    "▪": "-",
+    "→": "->",
+    "\u00a0": " ",  # non-breaking space
+}
 
 
-def _latin1_safe(text: str) -> str:
-    """Helvetica covers latin-1 (incl. äöüß); map or replace anything else."""
-    return text.translate(_UNICODE_FALLBACKS).encode("latin-1", errors="replace").decode("latin-1")
+@functools.cache
+def _font_bytes(name: str = "notos") -> bytes:
+    import pymupdf
+
+    return pymupdf.Font(name).buffer
+
+
+@functools.cache
+def _register_fonts() -> None:
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+
+    pdfmetrics.registerFont(TTFont(_FONT, io.BytesIO(_font_bytes("notos"))))
+    pdfmetrics.registerFont(TTFont(_FONT_ITALIC, io.BytesIO(_font_bytes("notosit"))))
+
+
+@functools.cache
+def _has_glyph(char: str) -> bool:
+
+    return bool(_glyph_font().has_glyph(ord(char))) if char else False
+
+
+@functools.cache
+def _glyph_font():
+    import pymupdf
+
+    return pymupdf.Font(fontbuffer=_font_bytes("notos"))
+
+
+def _font_safe(text: str) -> str:
+    """Map or replace every character the embedded Unicode font cannot draw
+    (Cyrillic, latin-1 and typographic punctuation are all covered)."""
+    out = []
+    for char in text:
+        if char in _UNICODE_FALLBACKS:
+            out.append(_UNICODE_FALLBACKS[char])
+        elif char.isspace() or _has_glyph(char):
+            out.append(char)
+        else:
+            out.append("?")
+    return "".join(out)
 
 
 def _verify_rebuilt(
@@ -929,7 +966,7 @@ def _verify_rebuilt(
 ) -> None:
     """Re-extract the generated PDF and assert no redacted string survived.
 
-    The rebuild types the anonymized text through `_latin1_safe`, so the
+    The rebuild types the anonymized text through `_font_safe`, so the
     comparison text goes through it too — otherwise a passage the reviewer
     kept would read as unexplained purely because an en dash became a hyphen
     on the page."""
@@ -940,7 +977,261 @@ def _verify_rebuilt(
     _check_residuals(
         extracted,
         redacted_texts(entities),
-        _latin1_safe(expected_text) if expected_text else "",
+        _font_safe(expected_text) if expected_text else "",
         force,
         "rebuilt PDF",
     )
+
+
+# --- Scanned PDFs: the original pages with names blacked out -------------------
+
+#: Render resolution of the exported scan pages (dpi).
+_ORIGINAL_DPI = 200
+#: Extra margin around every blackout, as a share of the page size.
+_PAD_X = 0.004
+_PAD_Y = 0.003
+
+
+class OriginalExportUnavailableError(Exception):
+    """The original-page export cannot be done safely for this document (no
+    measured OCR positions, or no on-device OCR to verify the result); the
+    caller falls back to the reconstruction."""
+
+
+def _entity_boxes(entity: AppliedEntity, layout: list[LayoutLine], whole_line: bool):
+    """Normalized (page, x1, y1, x2, y2) boxes covering one entity on the scan.
+
+    Word boxes where the OCR reported them (a word only partly inside the
+    entity is covered whole); otherwise the line box narrowed proportionally
+    to the entity's character range, with generous padding. `whole_line`
+    covers the full line — the second attempt after a residual."""
+    boxes = []
+    for line in layout:
+        if line.end <= entity.start or line.start >= entity.end:
+            continue
+        if not line.measured:
+            raise OriginalExportUnavailableError()
+        box = (line.x1, line.y1, line.x2, line.y2)
+        words = [p for p in line.parts if p[0] < entity.end and p[1] > entity.start]
+        if whole_line:
+            chosen = [box]
+        elif words:
+            chosen = [tuple(p[2:6]) for p in words]
+        else:
+            length = max(line.end - line.start, 1)
+            width = line.x2 - line.x1
+            a = (max(entity.start, line.start) - line.start) / length
+            b = (min(entity.end, line.end) - line.start) / length
+            slack = 0.04 * width
+            chosen = [(line.x1 + a * width - slack, line.y1, line.x1 + b * width + slack, line.y2)]
+        for x1, y1, x2, y2 in chosen:
+            boxes.append(
+                (
+                    line.page_number,
+                    max(0.0, x1 / 1000 - _PAD_X),
+                    max(0.0, y1 / 1000 - _PAD_Y),
+                    min(1.0, x2 / 1000 + _PAD_X),
+                    min(1.0, y2 / 1000 + _PAD_Y),
+                )
+            )
+    return boxes
+
+
+# Printed captions of handwritten name fields. The handwriting itself is what
+# OCR reads worst — sometimes not at all — so these fields are blacked out from
+# the FORM LAYOUT, whatever was recognized in them.
+_NAME_CAPTION_BELOW = re.compile(r"(?i)прописними\s+літерами|печатными\s+буквами")
+_FORM_LABEL_RIGHT = re.compile(
+    # The whole printed label: "Підпис лікаря, який надав згоду", "Signature of
+    # the Staff member who filled out this form" — handwriting comes after it.
+    r"(?i)^\s*(?:(?:Підпис|Подпись)(?:[ ,]+[а-яіїєґ'’()]+)*"
+    r"|Signature(?:\s+(?:of|the|staff|member|who|filled|out|this|form|patient|physician))*"
+    r"|[ПТЛ]\.?\s?[ІI1]\.?\s?Б\.?\s+(?:лікаря|пацієнта|особи)(?:[ ,]+[а-яіїєґ'’()]+)*"
+    # Registry forms: the local code is the patient's initials.
+    r"|Ініціали|Инициалы|(?:Patient\s+)?Initials|Локальний\s*(?:№|N[º°o])|Local\s+Code)"
+)
+# Where a field below a caption ends: the next printed line of the form.
+_PRINTED_LINE = re.compile(
+    r"(?i)^\s*(?:Підпис|Signature|Особа|Staff|Лікар|Physician|International|Дата|Date)\b"
+)
+_MAX_FIELD_HEIGHT = 0.07
+_MAX_FIELD_WIDTH = 0.45
+_MAX_SHORT_FIELD_WIDTH = 0.22
+_SHORT_FIELD = re.compile(
+    r"(?i)^\s*(?:Ініціали|Инициалы|(?:Patient\s+)?Initials|Локальний\s*(?:№|N[º°o])|Local\s+Code)"
+)
+
+
+def _form_field_boxes(layout: list[LayoutLine], source_text: str):
+    """(page, x1, y1, x2, y2) boxes over handwritten fill-in fields:
+    the area under a "(П.І.Б прописними літерами)" caption down to the next
+    printed line, and the area right of a "Підпис …" / "ПІБ лікаря …" label up
+    to the next word on that row."""
+    texts = {id(line): source_text[line.start : line.end] for line in layout}
+
+    def _line_text(line: LayoutLine) -> str | None:
+        return texts.get(id(line))
+
+    boxes = []
+    pages: dict[int, list[LayoutLine]] = {}
+    for line in layout:
+        if line.measured:
+            pages.setdefault(line.page_number, []).append(line)
+    for number, lines in pages.items():
+        left = min(line.x1 for line in lines) / 1000
+        right = max(line.x2 for line in lines) / 1000
+        for line, text in ((line, _line_text(line)) for line in lines):
+            if text is None:
+                continue
+            if _NAME_CAPTION_BELOW.search(text):
+                below = sorted(
+                    (other for other in lines if other.y1 >= line.y2 - 2), key=lambda o: o.y1
+                )
+                stop = next(
+                    (o.y1 for o in below if _PRINTED_LINE.match(_line_text(o) or "")),
+                    line.y2 + _MAX_FIELD_HEIGHT * 1000,
+                )
+                bottom = min(stop, line.y2 + _MAX_FIELD_HEIGHT * 1000)
+                if bottom - line.y2 > 3:
+                    boxes.append((number, left, line.y2 / 1000, right, bottom / 1000))
+            label = _FORM_LABEL_RIGHT.match(text)
+            if label:
+                label_end = _label_end_x(line, label.end())
+                # Sized from the PRINTED label's words: the OCR line may also
+                # hold tall handwriting, which would inflate the box upwards.
+                printed = [q for q in line.parts if q[0] - line.start < label.end()]
+                top = min((q[3] for q in printed), default=line.y1)
+                bottom = max((q[5] for q in printed), default=line.y2)
+                height = max(bottom - top, 1)
+                short = _SHORT_FIELD.match(text) is not None
+                row = [
+                    o
+                    for o in lines
+                    if o is not line and o.x1 > label_end and abs(o.y1 - top) < height
+                ]
+                # Up to the next word on the row, and never wider than a fill-in
+                # field usually is (initials and codes are short).
+                limit = _MAX_SHORT_FIELD_WIDTH if short else _MAX_FIELD_WIDTH
+                stop = min(
+                    min((o.x1 for o in row), default=right * 1000),
+                    label_end + limit * 1000,
+                )
+                boxes.append(
+                    (
+                        number,
+                        label_end / 1000,
+                        (top - (0.5 if short else 0.8) * height) / 1000,
+                        stop / 1000 - _PAD_X,
+                        (bottom + 0.3 * height) / 1000,
+                    )
+                )
+    return boxes
+
+
+def _label_end_x(line: LayoutLine, label_chars: int) -> float:
+    """x (0–1000) where the printed label of a line ends.
+
+    The right edge of the last word inside the label; a word that runs past
+    the label's end (OCR glued "№" and the handwriting after it into one
+    word) is cut proportionally, so the handwriting is not left of the box."""
+    label_end = line.start + label_chars
+    best = None
+    for start, end, x1, _y1, x2, _y2 in line.parts:
+        if start >= label_end:
+            continue
+        if end <= label_end:
+            x = x2
+        else:
+            x = x1 + (x2 - x1) * (label_end - start) / max(end - start, 1)
+        best = x if best is None else max(best, x)
+    if best is not None:
+        return best
+    share = label_chars / max(line.end - line.start, 1)
+    return line.x1 + share * (line.x2 - line.x1)
+
+
+def redact_scanned_original(
+    data: bytes,
+    source_text: str,
+    layout: list[LayoutLine],
+    entities: list[AppliedEntity],
+    settings: Settings,
+    areas: list[RedactArea] | None = None,
+    *,
+    expected_text: str = "",
+    force: bool = False,
+) -> bytes:
+    """The ORIGINAL scanned pages with every redacted entity blacked out.
+
+    Positions come from the same OCR run the text did. The result is an
+    image-only PDF (no text layer, no original objects or metadata). It is
+    then read again with the on-device OCR: a redacted string still legible
+    gets its whole line blacked out and is checked once more; one that
+    survives that too refuses the export (fail closed)."""
+    import pypdfium2 as pdfium
+    from PIL import ImageDraw
+
+    from ..services.local_ocr import LocalOCRService, available_backend
+
+    if available_backend(settings) is None:
+        raise OriginalExportUnavailableError()
+    ocr = LocalOCRService(settings)
+    redacted = [e for e in entities if e.status != SpanStatus.PRESERVED]
+    needles = redacted_texts(entities)
+
+    try:
+        document = pdfium.PdfDocument(data)
+    except Exception as exc:
+        raise ExportError(PDF_UNREADABLE) from exc
+    try:
+        originals = [
+            page.render(scale=_ORIGINAL_DPI / 72).to_pil().convert("RGB") for page in document
+        ]
+    finally:
+        document.close()
+    if not originals:
+        raise ExportError(PDF_NO_PAGES)
+
+    field_boxes = _form_field_boxes(layout, source_text)
+
+    def render(widen: set[str]):
+        boxes = list(field_boxes)
+        for entity in redacted:
+            boxes += _entity_boxes(entity, layout, whole_line=entity.text.strip() in widen)
+        pages = []
+        for number, original in enumerate(originals, start=1):
+            image = original.copy()
+            draw = ImageDraw.Draw(image)
+            width, height = image.size
+            for page, x1, y1, x2, y2 in boxes:
+                if page == number:
+                    draw.rectangle((x1 * width, y1 * height, x2 * width, y2 * height), fill="black")
+            for x1, y1, x2, y2 in _page_areas(areas, number):
+                draw.rectangle((x1 * width, y1 * height, x2 * width, y2 * height), fill="black")
+            pages.append(image)
+        return pages
+
+    def read_back(pages) -> str:
+        return "\n".join(
+            line.text
+            for image in pages
+            for line in ocr._recognize(image)  # noqa: SLF001
+        )
+
+    pages = render(set())
+    surviving = _surviving(needles, read_back(pages))
+    if surviving:
+        logger.warning("scan_redaction_widened", count=len(surviving))
+        pages = render(set(surviving))
+        _check_residuals(read_back(pages), needles, expected_text, force, "redacted scan")
+
+    buffer = io.BytesIO()
+    pages[0].save(
+        buffer,
+        format="PDF",
+        save_all=True,
+        append_images=pages[1:],
+        resolution=_ORIGINAL_DPI,
+        quality=85,
+    )
+    return buffer.getvalue()

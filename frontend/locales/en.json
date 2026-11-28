@@ -15,7 +15,8 @@
     "de": "Deutsch",
     "en": "English",
     "fr": "Français",
-    "es": "Español"
+    "es": "Español",
+    "uk": "Українська"
   },
   "banner": {
     "label": "System-wide notice"
@@ -65,8 +66,11 @@
   },
   "input": {
     "dropzone_label": "Select files or drag them here",
+    "dropzone_label_pdf": "Choose PDF files or drag them here",
     "dropzone_prompt": "Drag files here or click to select",
-    "dropzone_hint": "PDF, DOCX or TXT – several files are processed in parallel",
+    "dropzone_prompt_pdf": "Drag PDF files here or click to choose",
+    "dropzone_hint": "{formats} – several files are processed in parallel",
+    "dropzone_hint_pdf": "PDF documents only – several files are processed in parallel",
     "dropzone_add_more": "Drag more files here or click to add them",
     "remove_file": "Remove {name}",
     "clear_files": "Remove all",
@@ -82,7 +86,8 @@
     "submit": "Anonymize",
     "submit_many": "Anonymize {count} documents",
     "disclaimer": "Documents are processed locally by this installation. The result does not establish legal anonymization.",
-    "unsupported_file": "File type not supported: {name}. Allowed are .txt, .pdf and .docx.",
+    "unsupported_file": "File type not supported: {name}. Allowed formats: {formats}.",
+    "unsupported_file_pdf": "File type not supported: {name}. Only PDF files are accepted.",
     "pasted_text": "Pasted text"
   },
   "policy": {

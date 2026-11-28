@@ -36,6 +36,12 @@ class LayoutLine(BaseModel):
     y2: int
     start: int
     end: int
+    #: Word boxes [start, end, x1, y1, x2, y2] with offsets into the extracted
+    #: text (on-device OCR); empty when the engine reported lines only.
+    parts: list[list[int]] = []
+    #: False for positions `complete_layout` invented (no OCR box): those
+    #: describe the reconstruction, not where the text sits on the scan.
+    measured: bool = True
 
 
 _PAGE_WIDTH_PT = 595.28
@@ -102,6 +108,7 @@ def complete_layout(
                         y2=y + _LINE_HEIGHT,
                         start=wrapped_start,
                         end=wrapped_end,
+                        measured=False,
                     )
                 )
                 y += _LINE_HEIGHT

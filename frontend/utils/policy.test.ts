@@ -24,12 +24,12 @@ describe('policyDeviations', () => {
     const policy = {
       ...DEFAULT_POLICY,
       DATE_OF_BIRTH: 'GENERALIZE' as TransformationType,
-      ORGANIZATION: 'PRESERVE' as TransformationType,
+      ORGANIZATION: 'TYPE_MASK' as TransformationType,
     }
 
     expect(policyDeviations(policy)).toEqual({
       DATE_OF_BIRTH: 'GENERALIZE',
-      ORGANIZATION: 'PRESERVE',
+      ORGANIZATION: 'TYPE_MASK',
     })
   })
 })
@@ -40,6 +40,7 @@ describe('policy defaults', () => {
       loadLocaleMessages('en'),
       loadLocaleMessages('fr'),
       loadLocaleMessages('es'),
+      loadLocaleMessages('uk'),
     ])
   })
 
@@ -49,7 +50,7 @@ describe('policy defaults', () => {
   it('mirrors the recall-first backend defaults', () => {
     expect(DEFAULT_POLICY.PERSON_NAME).toBe('CONSISTENT_TAG')
     expect(DEFAULT_POLICY.OTHER_DATE).toBe('PRESERVE')
-    expect(DEFAULT_POLICY.DATE_OF_BIRTH).toBe('TYPE_MASK')
+    expect(DEFAULT_POLICY.DATE_OF_BIRTH).toBe('PRESERVE')
   })
 
   it('offers the current default as a selectable option for every type', () => {
@@ -80,5 +81,14 @@ describe('policy defaults', () => {
     expect(transformationHint('CONSISTENT_TAG', 'PERSON_NAME', 'fr')).toContain('[PERSONNE_1]')
     expect(transformationHint('REMOVE', 'PHONE', 'es')).toContain('[OCULTADO]')
     expect(policyOptionLabel('REMOVE', 'de')).toContain('[GESCHWÄRZT]')
+  })
+
+  // Mirrors the Ukrainian PLACEHOLDERS of backend/src/utils/policy.py.
+  it('previews the Ukrainian placeholders', () => {
+    expect(transformationHint('TYPE_MASK', 'ADDRESS', 'uk')).toContain('[АДРЕСА]')
+    expect(transformationHint('TYPE_MASK', 'DATE_OF_BIRTH', 'uk')).toContain('[ДАТА_НАРОДЖЕННЯ]')
+    expect(transformationHint('TYPE_MASK', 'OTHER_PII', 'uk')).toContain('[ПЕРС_ДАНІ]')
+    expect(transformationHint('CONSISTENT_TAG', 'PERSON_NAME', 'uk')).toContain('[ОСОБА_1]')
+    expect(policyOptionLabel('REMOVE', 'uk')).toContain('[ВИЛУЧЕНО]')
   })
 })

@@ -8,6 +8,7 @@ backend readiness is reported via /health/ready instead of refusing to boot.
 import os
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -103,7 +104,19 @@ class Settings(BaseSettings):
     # must match what the browser actually uses — not the container's address.
     APP_PUBLIC_URL: str = ""
 
-    # Detectors: comma-separated (mock | rules | llm)
+    # Language of the documents being anonymized: selects the LLM detection
+    # and re-check prompts and the default Tesseract languages. uk | de
+    DOCUMENT_LANGUAGE: Literal["uk", "de"] = "uk"
+    # Which uploads the app accepts, comma-separated among pdf | docx | txt |
+    # paste. The default is PDF only; "paste" shows the paste box in the UI.
+    APP_INPUT_FORMATS: str = "pdf"
+
+    # Optional fine-tuned name model (detector "ner"): folder saved by
+    # tools/audit/finetune_gliner.py, and its score threshold.
+    NER_MODEL_PATH: str = ""
+    NER_THRESHOLD: float = Field(default=0.5, ge=0.05, le=0.99)
+
+    # Detectors: comma-separated (mock | rules | llm | ner)
     DETECTORS: str = "rules"
 
     # Primary PII detection LLM (OpenAI-compatible) — Milestone 2
@@ -125,7 +138,24 @@ class Settings(BaseSettings):
     DOCLING_SERVE_URL: str = ""
     DOCLING_MIN_EXTRACTED_CHARS_PDF: int = Field(default=100, ge=0)
     PDF_MAX_PAGES_FOR_TEXT_PROBE: int = Field(default=5, ge=1)
-    OCR_ENGINE: str = "none"  # none | docling_tesseract | mistral_ocr | llm_vision
+    # none | local | docling_tesseract | mistral_ocr | llm_vision. "local" runs
+    # on the device: Apple Vision on macOS, Tesseract elsewhere.
+    OCR_ENGINE: str = "none"
+    LOCAL_OCR_BACKEND: Literal["auto", "vision", "tesseract"] = "auto"
+    # Folder with ukr/eng/deu .traineddata files; empty = TESSDATA_PREFIX or
+    # Tesseract's own default.
+    TESSERACT_DATA_PATH: str = ""
+    # The tesseract executable, used only when the tesserocr package is missing.
+    TESSERACT_CMD: str = ""
+    # Page render scale for local OCR: 1.0 = 72 dpi; 4.17 ≈ 300 dpi.
+    # Scanned PDFs: "original" exports the scan itself with the redacted text
+    # blacked out (needs on-device OCR, which positions and re-checks it);
+    # "rebuild" re-typesets the anonymized text and discards the pixels.
+    SCANNED_PDF_EXPORT: Literal["original", "rebuild"] = "original"
+    LOCAL_OCR_RENDER_SCALE: float = Field(default=4.17, ge=1.0, le=8.0)
+    # Tesseract languages for docling_tesseract, comma-separated. Empty = by
+    # DOCUMENT_LANGUAGE (uk → ukr,eng; de → deu,eng).
+    OCR_LANGUAGES: str = ""
     MISTRAL_API_BASE: str = ""
     MISTRAL_API_KEY: str = ""
     MISTRAL_OCR_MODEL: str = "mistral-ocr-latest"
@@ -162,6 +192,18 @@ class Settings(BaseSettings):
     @property
     def detector_names(self) -> list[str]:
         return [d.strip() for d in self.DETECTORS.split(",") if d.strip()]
+
+    @property
+    def input_formats(self) -> list[str]:
+        known = ("pdf", "docx", "txt", "paste")
+        chosen = {f.strip().lower().lstrip(".") for f in self.APP_INPUT_FORMATS.split(",")}
+        return [f for f in known if f in chosen] or ["pdf"]
+
+    @property
+    def ocr_languages(self) -> list[str]:
+        if self.OCR_LANGUAGES.strip():
+            return [lang.strip() for lang in self.OCR_LANGUAGES.split(",") if lang.strip()]
+        return ["ukr", "eng"] if self.DOCUMENT_LANGUAGE == "uk" else ["deu", "eng"]
 
     @property
     def cors_origins(self) -> list[str]:

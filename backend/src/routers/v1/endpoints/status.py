@@ -87,6 +87,7 @@ async def status(settings: Settings = Depends(get_settings)) -> StatusResponse:
         ],
         external_endpoints=endpoints,
         external_endpoint_warning=not settings.DISABLE_EXTERNAL_ENDPOINT_WARNING,
+        input_formats=settings.input_formats,
         limits=Limits(
             max_upload_mb=settings.APP_MAX_UPLOAD_MB,
             max_text_chars=settings.APP_MAX_TEXT_CHARS,

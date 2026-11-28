@@ -25,8 +25,6 @@ from ....utils.safe_logging import get_safe_logger, log_reference
 router = APIRouter()
 logger = get_safe_logger(__name__)
 
-_ALLOWED_SUFFIXES = {".txt", ".docx", ".pdf"}
-
 
 @router.post("/anonymize", response_model=AnonymizeResponse)
 async def anonymize(
@@ -143,9 +141,10 @@ async def _parse_upload(request: Request, settings: Settings) -> _UploadInput:
     if not isinstance(upload, UploadFile):
         raise HTTPException(status_code=400, detail="Multipart field 'file' is required.")
     suffix = Path(upload.filename or "").suffix.lower()
-    if suffix not in _ALLOWED_SUFFIXES:
+    allowed = [f".{f}" for f in settings.input_formats if f != "paste"]
+    if suffix not in allowed:
         raise HTTPException(
-            status_code=415, detail="Unsupported file type; allowed: .txt, .docx, .pdf"
+            status_code=415, detail=f"Unsupported file type; allowed: {', '.join(allowed)}"
         )
     data = await upload.read(settings.max_upload_bytes + 1)
     if len(data) > settings.max_upload_bytes:

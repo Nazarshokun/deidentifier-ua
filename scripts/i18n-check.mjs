@@ -44,9 +44,14 @@ function loadCatalog(locale) {
   return JSON.parse(readFileSync(join(localesDir, `${locale}.json`), 'utf8'))
 }
 
-/** The `{named}` placeholders a message uses, as a sorted list. */
+/**
+ * The distinct `{named}` placeholders a message uses, as a sorted list.
+ * Distinct, because languages differ in how many plural forms repeat a
+ * placeholder: German writes "1 Hinweis | {count} Hinweise", Ukrainian needs
+ * "{count} … | {count} … | {count} …" (one / few / many).
+ */
 function placeholders(message) {
-  return [...String(message).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
+  return [...new Set([...String(message).matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].sort()
 }
 
 const localeFiles = readdirSync(localesDir).filter((f) => f.endsWith('.json'))

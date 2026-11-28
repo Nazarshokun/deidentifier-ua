@@ -15,7 +15,8 @@
     "de": "Deutsch",
     "en": "English",
     "fr": "Français",
-    "es": "Español"
+    "es": "Español",
+    "uk": "Українська"
   },
   "banner": {
     "label": "Avis à l’échelle du système"
@@ -65,8 +66,11 @@
   },
   "input": {
     "dropzone_label": "Sélectionner des fichiers ou les glisser ici",
+    "dropzone_label_pdf": "Sélectionner des fichiers PDF ou les glisser ici",
     "dropzone_prompt": "Glissez des fichiers ici ou cliquez pour les sélectionner",
-    "dropzone_hint": "PDF, DOCX ou TXT – plusieurs fichiers sont traités en parallèle",
+    "dropzone_prompt_pdf": "Glissez des fichiers PDF ici ou cliquez pour les sélectionner",
+    "dropzone_hint": "{formats} – plusieurs fichiers sont traités en parallèle",
+    "dropzone_hint_pdf": "Documents PDF uniquement – plusieurs fichiers sont traités en parallèle",
     "dropzone_add_more": "Glissez d’autres fichiers ici ou cliquez pour les ajouter",
     "remove_file": "Retirer {name}",
     "clear_files": "Tout retirer",
@@ -82,7 +86,8 @@
     "submit": "Anonymiser",
     "submit_many": "Anonymiser {count} documents",
     "disclaimer": "Les documents sont traités localement par cette installation. Le résultat ne constitue pas une preuve d’anonymisation au sens juridique.",
-    "unsupported_file": "Type de fichier non pris en charge : {name}. Sont autorisés : .txt, .pdf et .docx.",
+    "unsupported_file": "Type de fichier non pris en charge : {name}. Formats autorisés : {formats}.",
+    "unsupported_file_pdf": "Type de fichier non pris en charge : {name}. Seuls les fichiers PDF sont acceptés.",
     "pasted_text": "Texte collé"
   },
   "policy": {

@@ -188,5 +188,7 @@ class StatusResponse(BaseModel):
     #: False when the operator set DISABLE_EXTERNAL_ENDPOINT_WARNING. The list
     #: above stays complete either way; this only tells the UI not to warn.
     external_endpoint_warning: bool = True
+    #: Accepted inputs (APP_INPUT_FORMATS): among "pdf", "docx", "txt", "paste".
+    input_formats: list[str] = ["pdf"]
     limits: Limits
     banner: Banner | None = None

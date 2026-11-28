@@ -198,7 +198,13 @@ async def extract_pdf(
             )
         try:
             client = DoclingServeClient(settings.DOCLING_SERVE_URL)
-            text = await client.convert_pdf(data, _OUTBOUND_FILENAME, do_ocr=True, force_ocr=True)
+            text = await client.convert_pdf(
+                data,
+                _OUTBOUND_FILENAME,
+                do_ocr=True,
+                force_ocr=True,
+                ocr_languages=settings.ocr_languages,
+            )
         except DoclingServeError as exc:
             raise ExtractionError(f"OCR failed: {exc}", status_code=502) from exc
         if not text.strip():
@@ -209,6 +215,14 @@ async def extract_pdf(
             layout=complete_layout(text, [], []),
             warnings=[notice(OCR_RECOGNITION_ERRORS)],
         )
+    if engine == "local":
+        from ..services.local_ocr import LocalOCRError, LocalOCRService
+
+        try:
+            page_lines = await LocalOCRService(settings).process_pdf(data, progress=progress)
+        except LocalOCRError as exc:
+            raise ExtractionError(str(exc), status_code=exc.status_code) from exc
+        return _ocr_document(page_lines)
     if engine == "llm_vision":
         from ..services.vision_llm_ocr import VisionOCRError, VisionOCRService
 
@@ -216,48 +230,56 @@ async def extract_pdf(
             page_lines = await VisionOCRService(settings).process_pdf(data, progress=progress)
         except VisionOCRError as exc:
             raise ExtractionError(str(exc), status_code=exc.status_code) from exc
-
-        parts: list[str] = []
-        pages: list[PageRange] = []
-        layout: list[LayoutLine] = []
-        offset = 0
-        for number, lines in enumerate(page_lines, start=1):
-            page_start = offset
-            for index, line in enumerate(lines):
-                if index > 0:
-                    offset += 1  # "\n" between lines
-                if line.box is not None:
-                    x1, y1, x2, y2 = line.box
-                    layout.append(
-                        LayoutLine(
-                            page_number=number,
-                            x1=x1,
-                            y1=y1,
-                            x2=x2,
-                            y2=y2,
-                            start=offset,
-                            end=offset + len(line.text),
-                        )
-                    )
-                offset += len(line.text)
-            parts.append("\n".join(line.text for line in lines))
-            pages.append(PageRange(page_number=number, start=page_start, end=offset))
-            offset += 2  # "\n\n" between pages
-        text = "\n\n".join(parts)
-        if not text.strip():
-            raise ExtractionError("OCR produced no text for this document.")
-        return ExtractedDocument(
-            text=text,
-            source_type="pdf-ocr",
-            pages=pages,
-            layout=complete_layout(text, pages, layout),
-            warnings=[notice(OCR_RECOGNITION_ERRORS)],
-        )
+        return _ocr_document(page_lines)
     if engine == "mistral_ocr":
         raise ExtractionError(
             "OCR engine 'mistral_ocr' is not available yet in this milestone.", status_code=501
         )
     raise ExtractionError(f"Unknown OCR engine '{engine}'.", status_code=500)
+
+
+def _ocr_document(page_lines) -> ExtractedDocument:
+    """Join per-page OCR lines (with optional boxes) into one document."""
+    parts: list[str] = []
+    pages: list[PageRange] = []
+    layout: list[LayoutLine] = []
+    offset = 0
+    for number, lines in enumerate(page_lines, start=1):
+        page_start = offset
+        for index, line in enumerate(lines):
+            if index > 0:
+                offset += 1  # "\n" between lines
+            if line.box is not None:
+                x1, y1, x2, y2 = line.box
+                layout.append(
+                    LayoutLine(
+                        page_number=number,
+                        x1=x1,
+                        y1=y1,
+                        x2=x2,
+                        y2=y2,
+                        start=offset,
+                        end=offset + len(line.text),
+                        parts=[
+                            [offset + a, offset + b, px1, py1, px2, py2]
+                            for a, b, px1, py1, px2, py2 in getattr(line, "parts", [])
+                        ],
+                    )
+                )
+            offset += len(line.text)
+        parts.append("\n".join(line.text for line in lines))
+        pages.append(PageRange(page_number=number, start=page_start, end=offset))
+        offset += 2  # "\n\n" between pages
+    text = "\n\n".join(parts)
+    if not text.strip():
+        raise ExtractionError("OCR produced no text for this document.")
+    return ExtractedDocument(
+        text=text,
+        source_type="pdf-ocr",
+        pages=pages,
+        layout=complete_layout(text, pages, layout),
+        warnings=[notice(OCR_RECOGNITION_ERRORS)],
+    )
 
 
 def _extract_pdf_local(data: bytes) -> ExtractedDocument:

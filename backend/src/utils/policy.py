@@ -6,7 +6,8 @@ from the review UI (Milestone 2), never by editing output text.
 Replacement labels exist once per `OutputLanguage`: the anonymized document is
 written in the language the user picked for the run, so an English run yields
 `[DATE_OF_BIRTH]` where a German one yields `[GEBURTSDATUM]`. Tokens are always
-uppercase, bracket-delimited and free of diacritics and spaces — the leakage
+uppercase, bracket-delimited and free of spaces (Ukrainian ones are Cyrillic;
+the PDF export typesets them with a Unicode font) — the leakage
 validator, the LLM re-check and the PDF export all rely on "in square
 brackets" as the marker of an intentional replacement.
 
@@ -19,7 +20,7 @@ from dataclasses import dataclass
 
 from ..schemas.entities import EntityType, OutputLanguage, TransformationType
 
-DEFAULT_POLICY: dict[EntityType, TransformationType] = {
+FULL_POLICY: dict[EntityType, TransformationType] = {
     EntityType.PERSON_NAME: TransformationType.CONSISTENT_TAG,
     # Masked by default (user decision); switch to GENERALIZE to keep the
     # birth year, or PRESERVE ages, when a use case needs them.
@@ -36,7 +37,16 @@ DEFAULT_POLICY: dict[EntityType, TransformationType] = {
     EntityType.OTHER_PII: TransformationType.TYPE_MASK,
 }
 
-DEFAULT_OUTPUT_LANGUAGE = OutputLanguage.DE
+# The default: only person names are replaced. Clinical registries need the
+# rest (dates, record and study numbers, institutions) to stay usable; every
+# other type is still DETECTED and shown in the review, where a reviewer can
+# switch it to masking for a document. FULL_POLICY is the recall-first
+# alternative that masks every identifier type.
+DEFAULT_POLICY: dict[EntityType, TransformationType] = {
+    entity_type: TransformationType.PRESERVE for entity_type in EntityType
+} | {EntityType.PERSON_NAME: TransformationType.CONSISTENT_TAG}
+
+DEFAULT_OUTPUT_LANGUAGE = OutputLanguage.UK
 
 
 @dataclass(frozen=True)
@@ -127,6 +137,24 @@ PLACEHOLDERS: dict[OutputLanguage, PlaceholderLabels] = {
         redacted="[OCULTADO]",
         person_tag="PERSONA",
     ),
+    OutputLanguage.UK: PlaceholderLabels(
+        type_mask={
+            EntityType.PERSON_NAME: "[ОСОБА]",
+            EntityType.DATE_OF_BIRTH: "[ДАТА_НАРОДЖЕННЯ]",
+            EntityType.OTHER_DATE: "[ДАТА]",
+            EntityType.AGE: "[ВІК]",
+            EntityType.ADDRESS: "[АДРЕСА]",
+            EntityType.PHONE: "[ТЕЛЕФОН]",
+            EntityType.EMAIL: "[E-MAIL]",
+            EntityType.URL: "[URL]",
+            EntityType.ID_NUMBER: "[ID]",
+            EntityType.ORGANIZATION: "[ОРГАНІЗАЦІЯ]",
+            EntityType.PROFESSION: "[ПРОФЕСІЯ]",
+            EntityType.OTHER_PII: "[ПЕРС_ДАНІ]",
+        },
+        redacted="[ВИЛУЧЕНО]",
+        person_tag="ОСОБА",
+    ),
 }
 
 #: Default export file name (without extension) per output language. Mirrors
@@ -137,6 +165,8 @@ EXPORT_FILENAMES: dict[OutputLanguage, str] = {
     OutputLanguage.EN: "anonymized",
     OutputLanguage.FR: "anonymise",
     OutputLanguage.ES: "anonimizado",
+    # ASCII on purpose: it ends up in a Content-Disposition header.
+    OutputLanguage.UK: "anonimizovano",
 }
 
 #: English names of the output languages, for the LLM re-check prompt.
@@ -145,6 +175,7 @@ LANGUAGE_NAMES: dict[OutputLanguage, str] = {
     OutputLanguage.EN: "English",
     OutputLanguage.FR: "French",
     OutputLanguage.ES: "Spanish",
+    OutputLanguage.UK: "Ukrainian",
 }
 
 

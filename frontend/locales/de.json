@@ -15,7 +15,8 @@
     "de": "Deutsch",
     "en": "English",
     "fr": "Français",
-    "es": "Español"
+    "es": "Español",
+    "uk": "Українська"
   },
   "banner": {
     "label": "Systemweiter Hinweis"
@@ -65,8 +66,11 @@
   },
   "input": {
     "dropzone_label": "Dateien auswählen oder hierher ziehen",
+    "dropzone_label_pdf": "PDF-Dateien auswählen oder hierher ziehen",
     "dropzone_prompt": "Dateien hierher ziehen oder klicken, um auszuwählen",
-    "dropzone_hint": "PDF, DOCX oder TXT – mehrere Dateien werden parallel verarbeitet",
+    "dropzone_prompt_pdf": "PDF-Dateien hierher ziehen oder klicken, um auszuwählen",
+    "dropzone_hint": "{formats} – mehrere Dateien werden parallel verarbeitet",
+    "dropzone_hint_pdf": "Nur PDF-Dokumente – mehrere Dateien werden parallel verarbeitet",
     "dropzone_add_more": "Weitere Dateien hierher ziehen oder klicken, um sie hinzuzufügen",
     "remove_file": "{name} entfernen",
     "clear_files": "Alle entfernen",
@@ -82,7 +86,8 @@
     "submit": "Anonymisieren",
     "submit_many": "{count} Dokumente anonymisieren",
     "disclaimer": "Dokumente werden lokal von dieser Installation verarbeitet. Das Ergebnis ist kein Nachweis rechtssicherer Anonymisierung.",
-    "unsupported_file": "Dateityp nicht unterstützt: {name}. Erlaubt sind .txt, .pdf und .docx.",
+    "unsupported_file": "Dateityp nicht unterstützt: {name}. Erlaubt sind: {formats}.",
+    "unsupported_file_pdf": "Dateityp nicht unterstützt: {name}. Es werden nur PDF-Dateien angenommen.",
     "pasted_text": "Eingefügter Text"
   },
   "policy": {

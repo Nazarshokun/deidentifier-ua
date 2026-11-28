@@ -100,6 +100,8 @@ def detector_ready(name: str, settings: Settings) -> bool:
         return True
     if name == "llm":
         return bool(settings.OPENAI_API_BASE and settings.LLM_MODEL)
+    if name == "ner":
+        return bool(settings.NER_MODEL_PATH)
     return False  # an unknown name is never ready; build_detectors rejects it
 
 
@@ -123,6 +125,10 @@ def build_detectors(
             detectors.append(RuleBasedDetector())
         elif name == "mock":
             detectors.append(MockDetector())
+        elif name == "ner":
+            from .ner_detection import NERDetector
+
+            detectors.append(NERDetector(settings))
         elif name == "llm":
             if not detector_ready("llm", settings):
                 raise DetectorError(

@@ -144,6 +144,8 @@ BANNER_COLOR=amber
 
 | Variable | Default | Notes |
 |---|---|---|
+| `DOCUMENT_LANGUAGE` | `uk` | `uk` or `de`. Selects the LLM detection and re-check prompts (Ukrainian examples: patronymics, initials, РНОКПП, КНП «…», declined names) and the default Tesseract languages. The rule recognizers for both languages always run. |
+| `APP_INPUT_FORMATS` | `pdf` | Accepted inputs, comma-separated among `pdf`, `docx`, `txt`, `paste`. Other uploads are refused with 415; the UI only offers what is listed and shows the paste box only with `paste`. Reported as `input_formats` by `/api/v1/status`. |
 | `DETECTORS` | `rules` | Comma-separated: `rules`, `llm`, `mock`. `.env.example` ships `rules,llm` with empty endpoint values — a fresh copy deliberately refuses to start until `OPENAI_API_BASE`/`LLM_MODEL` are filled in. `rules` alone finds structured identifiers but no names; use it only for a first look without an LLM endpoint. |
 
 A detector that is listed but cannot run makes the request fail with 503 rather
@@ -196,6 +198,7 @@ Details and model recommendations: [LLM endpoints](llm-endpoints.md).
 | `DOCLING_MIN_EXTRACTED_CHARS_PDF` | `100` | Below this per page, a PDF counts as scanned. |
 | `PDF_MAX_PAGES_FOR_TEXT_PROBE` | `5` | How many pages the probe samples. |
 | `OCR_ENGINE` | `none` | `none`, `docling_tesseract`, `llm_vision`, `mistral_ocr` (not implemented). `none` rejects scanned PDFs with a clear message. |
+| `OCR_LANGUAGES` | *(empty)* | Tesseract languages sent to docling-serve as `ocr_lang`, comma-separated. Empty follows `DOCUMENT_LANGUAGE`: `ukr,eng` or `deu,eng`. The docling-serve image needs the matching `tesseract-ocr-ukr` data. |
 
 Engine-specific variables (`MISTRAL_*`, `VISION_OCR_*`), including the
 Unlimited-OCR recipe: [OCR engines](ocr-engines.md).
