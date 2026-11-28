@@ -164,14 +164,142 @@ _ROLE_STEMS = (
 )
 
 
+# Latin-script roles, titles and salutations (English and German letters).
+_LATIN_NOT_NAMES = {
+    "patient",
+    "patientin",
+    "patienten",
+    "herr",
+    "herrn",
+    "frau",
+    "dr",
+    "prof",
+    "mr",
+    "mrs",
+    "ms",
+    "miss",
+    "dear",
+    "doctor",
+    "physician",
+    "staff",
+    "member",
+    "signature",
+    "date",
+    "institution",
+    "hospital",
+    "clinic",
+    "klinik",
+    "the",
+    "and",
+    "und",
+    "von",
+    "der",
+    "die",
+    "das",
+    "sincerely",
+    "regards",
+    "attn",
+    "office",
+    "trial",
+    "project",
+    "study",
+    "group",
+    "center",
+    "centre",
+}
+
+
 def _not_a_name(word: str) -> bool:
     folded = word.casefold()
+    if folded in _LATIN_NOT_NAMES:
+        return True
     return folded in _NOT_NAMES or any(folded.startswith(stem) for stem in _ROLE_STEMS)
 
 
-_WORD = re.compile(r"[А-ЯІЇЄҐа-яіїєґ'’ʼ-]+")
+_WORD = re.compile(r"[А-ЯІЇЄҐа-яіїєґA-Za-z'’ʼ-]+")
+_LATIN = re.compile(r"^[A-Za-z'-]+$")
+
+# Transliteration of the first-name list, so "Nataliia Shevchak" in an English
+# letter is caught like "Наталія Шевчак". Each Cyrillic letter maps to its
+# common Latin spellings: the official Ukrainian system (KMU 2010) plus the
+# Russian-style and passport variants seen in medical correspondence.
+_TRANSLIT = {
+    "а": ["a"],
+    "б": ["b"],
+    "в": ["v"],
+    "г": ["h", "g"],
+    "ґ": ["g"],
+    "д": ["d"],
+    "е": ["e"],
+    "є": ["ie", "ye", "e"],
+    "ж": ["zh"],
+    "з": ["z"],
+    "и": ["y", "i"],
+    "і": ["i"],
+    "ї": ["i", "yi"],
+    "й": ["i", "y", ""],
+    "к": ["k"],
+    "л": ["l"],
+    "м": ["m"],
+    "н": ["n"],
+    "о": ["o"],
+    "п": ["p"],
+    "р": ["r"],
+    "с": ["s"],
+    "т": ["t"],
+    "у": ["u"],
+    "ф": ["f"],
+    "х": ["kh", "h"],
+    "ц": ["ts"],
+    "ч": ["ch"],
+    "ш": ["sh"],
+    "щ": ["shch", "sch"],
+    "ь": [""],
+    "ю": ["iu", "yu", "u"],
+    "я": ["ia", "ya", "a"],
+    "ё": ["e", "yo"],
+    "ы": ["y"],
+    "э": ["e"],
+    "ъ": [""],
+    "'": [""],
+    "’": [""],
+    "ʼ": [""],
+    "-": ["-"],
+}
+_MAX_VARIANTS = 12
+_LATIN_AMBIGUOUS = {
+    "roman",
+    "vera",
+    "lev",
+    "mark",
+    "dana",
+    "ada",
+    "lina",
+    "maya",
+    "zoya",
+    "nika",
+    "lada",
+    "roza",
+    "rosa",
+    "kira",
+    "slava",
+    "nadia",
+    "nadiya",
+    "lyubov",
+    "liubov",
+}
+
+
+def _latin_forms(name: str) -> set[str]:
+    forms = [""]
+    for char in name.casefold():
+        options = _TRANSLIT.get(char, [char])
+        forms = [f + o for f in forms for o in options][:_MAX_VARIANTS]
+    return {f for f in forms if len(f) >= 3}
+
+
 _PATRONYMIC = re.compile(
-    r"(?i)(?:ович|евич|євич|йович|івна|ївна|овна|евна|ична)(?:а|у|ем|і|и|ою|ій)?$"
+    r"(?i)(?:ович|евич|євич|йович|івна|ївна|овна|евна|инична)(?:а|у|ем|і|и|ою|ій)?$"
 )
 
 
@@ -186,6 +314,15 @@ def _first_names() -> tuple[frozenset[str], frozenset[str]]:
     return frozenset(lemmas), frozenset(stems)
 
 
+@functools.cache
+def _latin_first_names() -> frozenset[str]:
+    lemmas, _ = _first_names()
+    out: set[str] = set()
+    for lemma in lemmas:
+        out |= _latin_forms(lemma)
+    return frozenset(out)
+
+
 def _stem(word: str) -> str:
     for ending in _ENDINGS:
         if word.endswith(ending) and len(word) - len(ending) >= 3:
@@ -194,7 +331,14 @@ def _stem(word: str) -> str:
 
 
 def is_first_name(word: str) -> bool:
+    # Abbreviations and stubs are never first names: "ПЕТ" (PET scan), "КТ",
+    # "Ед" — even when the dictionary holds a short name spelled that way.
+    letters = re.sub(r"[^\w]", "", word)
+    if len(letters) < 3 or (letters.isupper() and len(letters) <= 4):
+        return False
     folded = word.casefold().replace("’", "'").replace("ʼ", "'")
+    if _LATIN.match(word):
+        return folded in _latin_first_names()
     lemmas, stems = _first_names()
     if folded in lemmas:
         return True
@@ -237,9 +381,8 @@ def gazetteer_names(text: str) -> list[EntitySpan]:
             if not neighbours:
                 index += 1
                 continue
-            if word.casefold() in _AMBIGUOUS and not any(
-                _PATRONYMIC.search(n.group()) for n in neighbours
-            ):
+            ambiguous = word.casefold() in _AMBIGUOUS | _LATIN_AMBIGUOUS
+            if ambiguous and not any(_PATRONYMIC.search(n.group()) for n in neighbours):
                 index += 1
                 continue
             start = min([words[index].start()] + [n.start() for n in neighbours])

@@ -48,6 +48,19 @@ def propagate_spans(text: str, spans: list[EntitySpan]) -> list[EntitySpan]:
         (span.start, span.end) for span in spans if span.entity_type not in _SKIP_TYPES
     )
     seen: set[str] = set()
+    extra = _exact_occurrences(text, spans, covered, seen)
+    extra.extend(_name_token_spans(text, spans + extra, covered))
+    extra.extend(_patronymic_tails(text, spans + extra, covered))
+    garbled = _fuzzy_name_spans(text, spans + extra, covered)
+    garbled += _fuzzy_initials(text, spans + extra + garbled, covered)
+    extra.extend(garbled)
+    # A garbled spelling found in a handwritten field can recur verbatim in
+    # typed text elsewhere ("…згоду. Горинчем"): every new find once more.
+    extra.extend(_exact_occurrences(text, garbled, covered, seen))
+    return extra
+
+
+def _exact_occurrences(text, spans, covered, seen) -> list[EntitySpan]:
     extra: list[EntitySpan] = []
     for span in sorted(spans, key=lambda s: (-s.confidence, s.start)):
         needle = span.text.strip()
@@ -76,9 +89,47 @@ def propagate_spans(text: str, spans: list[EntitySpan]) -> list[EntitySpan]:
                     metadata=metadata,
                 )
             )
-    extra.extend(_name_token_spans(text, spans + extra, covered))
-    extra.extend(_patronymic_tails(text, spans + extra, covered))
-    extra.extend(_fuzzy_name_spans(text, spans + extra, covered))
+    return extra
+
+
+_INITIALS_TOKEN = re.compile(r"(?<![\w.])([A-ZА-ЯІЇЄҐ]{3,4})(?![\w.])")
+
+
+def _fuzzy_initials(text, spans, covered) -> list[EntitySpan]:
+    """Initials found once ("KLM") read one letter differently elsewhere
+    ("KLN") by OCR — same length, one substitution, standing alone."""
+    known = {
+        span.text.strip(): span
+        for span in spans
+        if span.entity_type == EntityType.PERSON_NAME
+        and span.metadata.get("subtype") == "initials"
+        and re.fullmatch(r"[A-ZА-ЯІЇЄҐ]{3,4}", span.text.strip())
+    }
+    extra: list[EntitySpan] = []
+    for match in _INITIALS_TOKEN.finditer(text):
+        word = match.group(1)
+        for initials, source in known.items():
+            if (
+                word != initials
+                and len(word) == len(initials)
+                and sum(a != b for a, b in zip(word, initials, strict=True)) == 1
+            ):
+                start, end = match.span(1)
+                if any(c_start < end and start < c_end for c_start, c_end in covered):
+                    break
+                covered.append((start, end))
+                extra.append(
+                    EntitySpan(
+                        start=start,
+                        end=end,
+                        text=word,
+                        entity_type=EntityType.PERSON_NAME,
+                        confidence=0.7,
+                        detector="propagation",
+                        metadata={"grounding": "fuzzy_initials", "subtype": "initials"},
+                    )
+                )
+                break
     return extra
 
 
@@ -102,6 +153,29 @@ def _distance(a: str, b: str, limit: int) -> int:
     return previous[-1]
 
 
+def _shares_core(word: str, token: str) -> bool:
+    """Badly garbled handwriting ("Горинчем" for "Гринчей") still keeps a run
+    of five letters from the name's core. Only for long names, similar word
+    length, and never a common ending (-енко, -ович …)."""
+    if len(token) < 7 or abs(len(word) - len(token)) > 2:
+        return False
+    core = token[:-1]
+    # From the start of the name only (offset 0 or 1: the first letter is the
+    # one OCR garbles most), never a run shared by chance mid-word.
+    return any(core[i : i + 5] in word for i in range(min(2, len(core) - 4)))
+
+
+_MAX_FIELD_WORDS = 6
+
+
+def _short_line(text: str, position: int) -> bool:
+    """True when the line holding `position` is a short field line."""
+    start = text.rfind("\n", 0, position) + 1
+    end = text.find("\n", position)
+    line = text[start : end if end != -1 else len(text)]
+    return len(line.split()) <= _MAX_FIELD_WORDS
+
+
 def _fuzzy_name_spans(text, spans, covered) -> list[EntitySpan]:
     """Handwriting OCR misspells a name it has read correctly elsewhere
     ("Олешандр" for "Олександр"). Words within one (six or seven letters) or
@@ -113,6 +187,10 @@ def _fuzzy_name_spans(text, spans, covered) -> list[EntitySpan]:
         if span.entity_type != EntityType.PERSON_NAME:
             continue
         for token in _WORD.findall(span.text):
+            # Patronymics are left out: alone they identify no one, and they
+            # look like place adjectives ("Миколаївна" ~ "Миколаївська").
+            if _PATRONYMIC_TAIL.search(" " + token):
+                continue
             if len(token) >= 6 and not _NOT_SURNAME.fullmatch(token):
                 known.setdefault(token.casefold(), span)
     if not known:
@@ -145,7 +223,12 @@ def _fuzzy_name_spans(text, spans, covered) -> list[EntitySpan]:
             continue
         for token, source in known.items():
             limit = 1 if len(token) < 8 else 2
-            if token[0] == word[0] and _distance(word, token, limit) <= limit:
+            if not _short_line(text, match.start()):
+                break  # garbled names live in handwritten fields, not in prose
+            close = token[0] == word[0] and _distance(word, token, limit) <= limit
+            # Long names: OCR may garble the first letter too ("Поринчей").
+            first_letter_off = len(token) >= 7 and _distance(word[1:], token[1:], 1) <= 1
+            if close or first_letter_off or _shares_core(word, token):
                 if add(*match.span(), source):
                     for neighbour in (index - 1, index + 1):
                         if 0 <= neighbour < len(words):
@@ -167,7 +250,7 @@ def _fuzzy_name_spans(text, spans, covered) -> list[EntitySpan]:
 # ("Сидоренко Олександр В історович").
 _PATRONYMIC_TAIL = re.compile(
     r"[ \t]+((?:[А-ЯІЇЄҐа-яіїєґ][ \t]+)?[А-ЯІЇЄҐа-яіїєґ'’]*"
-    r"(?:ович|евич|євич|йович|івна|ївна|овна|евна|ична)(?:а|у|ем|і|и|ою|ій)?)(?![А-ЯІЇЄҐа-яіїєґ])",
+    r"(?:ович|евич|євич|йович|івна|ївна|овна|евна|инична)(?:а|у|ем|і|и|ою|ій)?)(?![А-ЯІЇЄҐа-яіїєґ])",
     re.IGNORECASE,
 )
 

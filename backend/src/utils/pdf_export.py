@@ -1055,6 +1055,7 @@ _PRINTED_LINE = re.compile(
     r"(?i)^\s*(?:Підпис|Signature|Особа|Staff|Лікар|Physician|International|Дата|Date)\b"
 )
 _MAX_FIELD_HEIGHT = 0.07
+_PHONE_FIELD = re.compile(r"(?i)^\s*Номер\s+телефону\b")
 _MAX_FIELD_WIDTH = 0.45
 _MAX_SHORT_FIELD_WIDTH = 0.22
 _SHORT_FIELD = re.compile(
@@ -1094,6 +1095,28 @@ def _form_field_boxes(layout: list[LayoutLine], source_text: str):
                 bottom = min(stop, line.y2 + _MAX_FIELD_HEIGHT * 1000)
                 if bottom - line.y2 > 3:
                     boxes.append((number, left, line.y2 / 1000, right, bottom / 1000))
+            if _PHONE_FIELD.match(text):
+                # "Лікар ____ Номер телефону ____": the doctor's handwritten
+                # name sits LEFT of the label, often unreadable to OCR.
+                left_words = [
+                    o
+                    for o in lines
+                    if o is not line
+                    and o.x2 <= line.x1
+                    and abs(o.y1 - line.y1) < (line.y2 - line.y1)
+                ]
+                start = max((o.x2 for o in left_words), default=left * 1000 + 40)
+                if line.x1 - start > 20:
+                    height = line.y2 - line.y1
+                    boxes.append(
+                        (
+                            number,
+                            start / 1000 + _PAD_X,
+                            (line.y1 - 1.2 * height) / 1000,
+                            line.x1 / 1000 - _PAD_X,
+                            (line.y2 + 0.3 * height) / 1000,
+                        )
+                    )
             label = _FORM_LABEL_RIGHT.match(text)
             if label:
                 label_end = _label_end_x(line, label.end())
@@ -1194,8 +1217,8 @@ def redact_scanned_original(
 
     field_boxes = _form_field_boxes(layout, source_text)
 
-    def render(widen: set[str]):
-        boxes = list(field_boxes)
+    def render(widen: set[str], extra: list | None = None):
+        boxes = list(field_boxes) + list(extra or [])
         for entity in redacted:
             boxes += _entity_boxes(entity, layout, whole_line=entity.text.strip() in widen)
         pages = []
@@ -1204,26 +1227,59 @@ def redact_scanned_original(
             draw = ImageDraw.Draw(image)
             width, height = image.size
             for page, x1, y1, x2, y2 in boxes:
-                if page == number:
-                    draw.rectangle((x1 * width, y1 * height, x2 * width, y2 * height), fill="black")
+                if page != number:
+                    continue
+                # A field box can come out with no width (next word right at
+                # the label); never let that take the export down.
+                left, right = sorted((x1 * width, x2 * width))
+                top, bottom = sorted((y1 * height, y2 * height))
+                if right - left >= 1 and bottom - top >= 1:
+                    draw.rectangle((left, top, right, bottom), fill="black")
             for x1, y1, x2, y2 in _page_areas(areas, number):
                 draw.rectangle((x1 * width, y1 * height, x2 * width, y2 * height), fill="black")
             pages.append(image)
         return pages
 
-    def read_back(pages) -> str:
-        return "\n".join(
-            line.text
-            for image in pages
-            for line in ocr._recognize(image)  # noqa: SLF001
-        )
+    def read_back(pages):
+        """Re-OCR every redacted page: (all text, per-page lines with boxes)."""
+        per_page = [ocr._recognize(image) for image in pages]  # noqa: SLF001
+        text = "\n".join(line.text for lines in per_page for line in lines)
+        return text, per_page
+
+    def boxes_where_read(per_page, needles_left):
+        """Where the re-check itself reads a surviving string: its word boxes.
+        Catches text the first OCR pass missed (faint handwriting) that only
+        becomes legible once everything around it is blacked out."""
+        found = []
+        for number, lines in enumerate(per_page, start=1):
+            for line in lines:
+                for needle in needles_left:
+                    position = line.text.find(needle)
+                    while position != -1:
+                        end = position + len(needle)
+                        for start_c, end_c, x1, y1, x2, y2 in line.parts:
+                            if start_c < end and position < end_c:
+                                found.append(
+                                    (
+                                        number,
+                                        x1 / 1000 - _PAD_X,
+                                        y1 / 1000 - _PAD_Y,
+                                        x2 / 1000 + _PAD_X,
+                                        y2 / 1000 + _PAD_Y,
+                                    )
+                                )
+                        position = line.text.find(needle, end)
+        return found
 
     pages = render(set())
-    surviving = _surviving(needles, read_back(pages))
+    text, per_page = read_back(pages)
+    surviving = _surviving(needles, text)
     if surviving:
         logger.warning("scan_redaction_widened", count=len(surviving))
-        pages = render(set(surviving))
-        _check_residuals(read_back(pages), needles, expected_text, force, "redacted scan")
+        extra_boxes = boxes_where_read(per_page, surviving)
+        pages = render(set(surviving), extra_boxes)
+        text, _ = read_back(pages)
+        _check_residuals(text, needles, expected_text, force, "redacted scan")
 
     buffer = io.BytesIO()
     pages[0].save(

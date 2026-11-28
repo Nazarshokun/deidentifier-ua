@@ -121,7 +121,7 @@ _NAME_LABEL_UK = (
     r"|[Бб]ольно(?:й|го)|[Вв]рач)"
 ).format(apos=_APOS, lc=_LC)
 _PATRONYMIC = (
-    rf"{_UP}{_LOW}+(?:ович|евич|євич|йович|ійович|івна|ївна|овна|евна|ична|инична)"
+    rf"{_UP}{_LOW}+(?:ович|евич|євич|йович|ійович|івна|ївна|овна|евна|инична)"
     r"(?:а|у|ем|ові|і|и|у|ою|ій)?"
 )
 # OCR mixes in Latin look-alikes ("І.A." with a Latin A) — initials accept both.
@@ -132,6 +132,9 @@ NOT_SURNAMES = (
     "Лікар|Лікаря|Лікуючий|Врач|Пацієнт|Пацієнтка|Пацієнта|Хворий|Хвора|Дата|Підпис|Подпись"
     "|Діагноз|Диагноз|Номер|Медична|Медичний|Відділення|Заклад|Завідувач|Головний|Особа"
     "|Телефон|Телефн|Тел|Адреса|Місце|Стать|Вік|Висновок|Заключение|Рекомендовано|Протокол|Виписка"
+    # Section headings that follow a signature block ("О. В.\nРезультати").
+    "|Результати|Результат|Результаты|Рекомендації|Анамнез|Обстеження|Лікування|Проведено"
+    "|Проведене|Проведення|Скарги|Стан|Призначення|Дослідження|Діагностика|Примітка"
 )
 _INITIALS = rf"{_INIT}\.{_H}?(?:{_INIT}\.)?"
 
@@ -271,7 +274,9 @@ UK_RULES: list[Rule] = [
     ),
     Rule(
         "uk.id.labelled.v1",
-        re.compile(rf"(?<!\w){_ID_LABEL_UK}\s*[:№#]?\s*{_ID_VALUE}", re.IGNORECASE),
+        # A record number always has a digit: "Номер пацієнта\nГриней" is a
+        # name on the next line (OCR'd handwriting), not the number.
+        re.compile(rf"(?<!\w){_ID_LABEL_UK}\s*[:№#]?\s*(?=[^\s]*\d){_ID_VALUE}", re.IGNORECASE),
         EntityType.ID_NUMBER,
         0.93,
         group=1,
@@ -494,11 +499,53 @@ UK_RULES: list[Rule] = [
         "uk.name.patronymic_anycase.v1",
         re.compile(
             rf"(?i)(?<![а-яіїєґa-z])[а-яіїєґ{_APOS}]{{2,}}{_H}+[а-яіїєґ{_APOS}]{{2,}}{_H}+"
-            rf"[а-яіїєґ{_APOS}]+(?:ович|евич|євич|йович|івна|ївна|овна|евна|ична)(?:а|у|ем|і|и|ою|ій)?(?![а-яіїєґ])"
+            rf"[а-яіїєґ{_APOS}]+(?:ович|евич|євич|йович|івна|ївна|овна|евна|инична)(?:а|у|ем|і|и|ою|ій)?(?![а-яіїєґ])"
         ),
         EntityType.PERSON_NAME,
         0.80,
         metadata={"subtype": "patronymic"},
+    ),
+    Rule(
+        # The name on the SAME line after a caption: "(name in capital
+        # letters)... Natalico Shevrak", "(П.І.Б прописними літерами) Коваль О.".
+        "uk.form.name_after_caption.v1",
+        re.compile(
+            rf"(?i:name\s+in\s+capital\s+letters|прописними\s+літерами|печатными\s+буквами)\)?"
+            rf"[{HSPACE_CHARS}.…_:]*([A-Za-zА-ЯІЇЄҐ][A-Za-zА-ЯІЇЄҐа-яіїєґ{_APOS}.\-]+"
+            rf"(?:{_H}+[A-Za-zА-ЯІЇЄҐ][A-Za-zА-ЯІЇЄҐа-яіїєґ{_APOS}.\-]*){{1,3}})"
+        ),
+        EntityType.PERSON_NAME,
+        0.85,
+        group=1,
+        metadata={"subtype": "form_caption"},
+    ),
+    Rule(
+        # The signature line of a letter: "Sincerely, Nataliia Shevchak".
+        "uk.name.letter_closing.v1",
+        re.compile(
+            rf"(?i:sincerely|kind\s+regards|best\s+regards|yours\s+(?:sincerely|faithfully)|з\s+повагою|с\s+уважением)"
+            rf"[,{HSPACE_CHARS}]*\n?{_H}*([A-ZА-ЯІЇЄҐ][A-Za-zА-ЯІЇЄҐа-яіїєґ{_APOS}.\-]+"
+            rf"(?:{_H}+[A-ZА-ЯІЇЄҐ][A-Za-zА-ЯІЇЄҐа-яіїєґ{_APOS}.\-]*){{1,2}})"
+        ),
+        EntityType.PERSON_NAME,
+        0.88,
+        group=1,
+        metadata={"subtype": "letter_closing"},
+    ),
+    Rule(
+        # A relative noted with the relation: "Ніна - донька", "Олег (син)".
+        # OCR variants of the relation word included ("долька").
+        "uk.name.relative.v1",
+        re.compile(
+            rf"(?<![{_UC}{_LC}])([{_UC}{_LC}][{_LC}{_APOS}]{{2,}})\s*[-–—(,]\s*"
+            r"(?:донька|дочка|долька|дочь|син|сын|дружина|жена|чоловік|муж|мати|мама|мать|батько"
+            r"|отец|сестра|брат|онук|онука|внук|внучка|невістка|зять)\b",
+            re.IGNORECASE,
+        ),
+        EntityType.PERSON_NAME,
+        0.85,
+        group=1,
+        metadata={"subtype": "relative"},
     ),
     Rule(
         # OCR breaks e-mail addresses around the "@": "clinic@ example.com".

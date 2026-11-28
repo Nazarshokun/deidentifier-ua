@@ -376,6 +376,65 @@ def test_stamp_place_is_not_a_name():
     assert not any("М.П." in name for name in names), names
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Sincerely, Nataliia Shevchak", "Nataliia Shevchak"),
+        (
+            "Physician who got the consent (name in capital letters)... Natalico Shevrak",
+            "Natalico Shevrak",
+        ),
+        ("Signed by Olha Kovalenko yesterday.", "Olha Kovalenko"),
+        ("З повагою,\nОлена Бондар", "Олена Бондар"),
+    ],
+)
+def test_latin_and_letter_names(text, expected):
+    assert any(expected in name for name in _detect(text).get("PERSON_NAME", set())), _detect(text)
+
+
+def test_english_words_are_not_names():
+    found = _detect("The Project Trial Office. Roman Holiday. Will Smith").get("PERSON_NAME", set())
+    assert not any(word in name for name in found for word in ("Project", "Roman")), found
+
+
+def test_ocr_misread_initials_are_masked():
+    from backend.src.utils.propagation import propagate_spans
+
+    text = "Patient\nID.. 0016 TCELL\nInitials KLM\nKLN\nCode."
+    spans = asyncio.run(RuleBasedDetector().detect(text)).spans
+    assert "KLN" in {span.text for span in propagate_spans(text, spans)}
+
+
+def test_medical_adjectives_are_not_patronymics():
+    text = (
+        "Анапластичниа великоклітинна лімфома, має місце анапластична лімфома. "
+        "Найкраціа Висока діавностична цінність. Клінічна картина типова."
+    )
+    assert "PERSON_NAME" not in _detect(text), _detect(text)
+
+
+def test_badly_garbled_handwritten_surname_is_caught():
+    from backend.src.utils.propagation import propagate_spans
+
+    text = (
+        "ПІБ пацієнта Гринчей Василь Петрович\n"
+        "Підпис пацієнта Поринчей\n"
+        "25.10.2019р. Горинчем .... (дд/мм/рр)\n"
+        "Номер пацієнта\nГриней\nЛІБ\n"
+        "інна - долька\n"
+        "Проведено ПЕТ-КТ. Результат Ед. Миколаївська область, село Петрівка."
+    )
+    text += "\nПідпис особи, яка заповнювала цю інформовану згоду. Горинчем\n"
+    spans = asyncio.run(RuleBasedDetector().detect(text)).spans
+    every = spans + propagate_spans(text, spans)
+    found = {s.text for s in every if s.entity_type == "PERSON_NAME"}
+    assert sum(s.text == "Горинчем" for s in every) == 2  # both occurrences
+    for garbled in ("Поринчей", "Горинчем", "Гриней", "інна"):
+        assert any(garbled in item for item in found), (garbled, found)
+    for word in ("Проведено", "Результат", "Миколаївська"):
+        assert not any(word in item for item in found), (word, found)
+
+
 def test_form_words_are_never_surnames():
     text = "фамилия больного Сидоренко А.В.\nЛікар, який надав згоду\nЛікар Коваленко О.П."
     names = _detect(text).get("PERSON_NAME", set())
