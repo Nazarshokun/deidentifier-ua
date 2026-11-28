@@ -251,7 +251,11 @@
       "section_label": "Entités détectées",
       "intro": "1 passage détecté : | {count} passages détectés :",
       "none": "Aucune donnée personnelle détectée.",
-      "cycle_title": "Afficher le passage suivant de type {type}"
+      "cycle_title": "Afficher le passage suivant de type {type}",
+      "bulk_label": "Actions pour tous les fragments « {type} »",
+      "bulk_all": "Tous les « {type} » ({count}) :",
+      "bulk_hide": "Tout masquer",
+      "bulk_keep": "Tout conserver"
     }
   },
   "highlights": {

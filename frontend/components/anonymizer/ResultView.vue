@@ -524,6 +524,23 @@
         </template>
         <span v-else class="text-content-subtle">{{ t('result.entities.none') }}</span>
       </section>
+      <!-- Bulk action for the type last picked in the summary line. -->
+      <div
+        v-if="bulkType && bulkCount > 0"
+        class="flex flex-wrap items-center gap-2 text-sm"
+        role="group"
+        :aria-label="t('result.entities.bulk_label', { type: entityTypeLabel(bulkType) })"
+      >
+        <span class="text-content-muted">
+          {{ t('result.entities.bulk_all', { type: entityTypeLabel(bulkType), count: bulkCount }) }}
+        </span>
+        <BaseButton size="sm" variant="secondary" :disabled="bulkBusy" @click="applyBulk('hide')">
+          {{ t('result.entities.bulk_hide') }}
+        </BaseButton>
+        <BaseButton size="sm" variant="ghost" :disabled="bulkBusy" @click="applyBulk('keep')">
+          {{ t('result.entities.bulk_keep') }}
+        </BaseButton>
+      </div>
 
       <!-- Warnings (collapsed when the validation passed). Keyed per document
            so the open state resets on switch. -->
@@ -936,7 +953,26 @@ const entitySummaryIntro = computed(() => {
   return t('result.entities.intro', { count }, count)
 })
 
+// Bulk hide/keep for one type ("hide all addresses") — shown for the type
+// last picked in the summary line, applied to the active document at once.
+const bulkType = ref<EntityType | null>(null)
+const bulkBusy = ref(false)
+const bulkCount = computed(
+  () => (result.value?.entities ?? []).filter((e) => e.entity_type === bulkType.value).length,
+)
+
+async function applyBulk(action: 'hide' | 'keep'): Promise<void> {
+  if (!bulkType.value) return
+  bulkBusy.value = true
+  try {
+    await session.applyTypeTransformation(bulkType.value, action)
+  } finally {
+    bulkBusy.value = false
+  }
+}
+
 function cycleEntityType(type: EntityType): void {
+  bulkType.value = type
   const entities = result.value?.entities ?? []
   const indices: number[] = []
   entities.forEach((entity, index) => {

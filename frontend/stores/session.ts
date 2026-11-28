@@ -1436,6 +1436,36 @@ export const useSessionStore = defineStore('session', () => {
   }
 
   /**
+   * Apply one transformation to EVERY entity of a type in the ACTIVE document
+   * ("hide all addresses") and re-run once. Hiding uses the type's masking
+   * (names keep their consistent [PERSON_n] tags); keeping preserves them.
+   */
+  function applyTypeTransformation(type: EntityType, action: 'hide' | 'keep'): Promise<void> {
+    const doc = activeDocument.value
+    if (!doc || !doc.result) return Promise.resolve()
+    const previous = new Map(doc.overrides)
+    const transformation: TransformationType =
+      action === 'keep' ? 'PRESERVE' : type === 'PERSON_NAME' ? 'CONSISTENT_TAG' : 'TYPE_MASK'
+    let changed = false
+    for (const entity of doc.result.entities) {
+      if (entity.entity_type !== type) continue
+      const key = overrideKey(entity)
+      const existing = doc.overrides.get(key)
+      if (existing?.entity_type !== undefined && existing.entity_type !== type) continue
+      doc.overrides.set(key, {
+        start: entity.start,
+        end: entity.end,
+        text: entity.text,
+        ...(existing?.entity_type !== undefined ? { entity_type: existing.entity_type } : {}),
+        transformation,
+      })
+      changed = true
+    }
+    if (!changed) return Promise.resolve()
+    return rerunOverridesFor(doc, previous)
+  }
+
+  /**
    * Manually redact an arbitrary text region of the ACTIVE document (mouse
    * selection in the source review). The offsets are Unicode CODE POINTS into
    * `source_text`; because they don't match a detected entity, the backend
@@ -1748,6 +1778,7 @@ export const useSessionStore = defineStore('session', () => {
     applySelectionType,
     overrideFor,
     applyEntityOverride,
+    applyTypeTransformation,
     addManualRedaction,
     resetEntityOverride,
     rerunOverrides,

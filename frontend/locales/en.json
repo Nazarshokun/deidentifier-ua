@@ -251,7 +251,11 @@
       "section_label": "Detected entities",
       "intro": "1 span detected: | {count} spans detected:",
       "none": "No personal data detected.",
-      "cycle_title": "Show the next span of type {type}"
+      "cycle_title": "Show the next span of type {type}",
+      "bulk_label": "Actions for all “{type}” fragments",
+      "bulk_all": "All “{type}” ({count}):",
+      "bulk_hide": "Hide all",
+      "bulk_keep": "Keep all"
     }
   },
   "highlights": {

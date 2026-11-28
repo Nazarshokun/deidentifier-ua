@@ -251,7 +251,11 @@
       "section_label": "Erkannte Entitäten",
       "intro": "1 Stelle erkannt: | {count} Stellen erkannt:",
       "none": "Keine personenbezogenen Stellen erkannt.",
-      "cycle_title": "Nächste Stelle vom Typ {type} anzeigen"
+      "cycle_title": "Nächste Stelle vom Typ {type} anzeigen",
+      "bulk_label": "Aktionen für alle Stellen vom Typ „{type}“",
+      "bulk_all": "Alle „{type}“ ({count}):",
+      "bulk_hide": "Alle schwärzen",
+      "bulk_keep": "Alle behalten"
     }
   },
   "highlights": {

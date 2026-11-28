@@ -251,7 +251,11 @@
       "section_label": "Entidades detectadas",
       "intro": "1 pasaje detectado: | {count} pasajes detectados:",
       "none": "No se han detectado datos personales.",
-      "cycle_title": "Mostrar el siguiente pasaje del tipo {type}"
+      "cycle_title": "Mostrar el siguiente pasaje del tipo {type}",
+      "bulk_label": "Acciones para todos los fragmentos «{type}»",
+      "bulk_all": "Todos los «{type}» ({count}):",
+      "bulk_hide": "Ocultar todos",
+      "bulk_keep": "Conservar todos"
     }
   },
   "highlights": {
