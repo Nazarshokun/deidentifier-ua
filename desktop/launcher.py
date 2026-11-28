@@ -241,7 +241,10 @@ def free_port(preferred: int = 47815) -> int:
 def run_server(app, port: int, ready: threading.Event):
     import uvicorn
 
-    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
+    # log_config=None: the app logs to its own file (configure_logging). Uvicorn's
+    # default console config fails in a windowed Windows app, which has no
+    # console ("Unable to configure formatter 'default'").
+    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", log_config=None)
     server = uvicorn.Server(config)
 
     original = server.startup
@@ -327,7 +330,16 @@ def show_window(url: str, server, model_on: bool = False) -> None:
     server.should_exit = True
 
 
+def ensure_streams() -> None:
+    """A windowed (no-console) app has sys.stdout/sys.stderr = None on Windows;
+    anything that writes to them would crash. Send them to the null device."""
+    for name in ("stdout", "stderr"):
+        if getattr(sys, name) is None:
+            setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))  # noqa: SIM115
+
+
 if __name__ == "__main__":
+    ensure_streams()
     # Required for the OCR helper process in a frozen app.
     multiprocessing.freeze_support()
     main()

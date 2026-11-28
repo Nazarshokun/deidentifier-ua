@@ -46,20 +46,48 @@ jobs:
       - name: Bundle
         run: uv run --group desktop pyinstaller --noconfirm --distpath build/desktop/dist --workpath build/desktop/work desktop/deidentifier.spec
 
-      - name: Smoke test (Windows)
+      - name: Installer (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc desktop\windows-installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item build\desktop\Deidentifier-setup.exe .
+
+      - name: Smoke test of the INSTALLED app (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # Install exactly as a user would (per-user, silent), then start the
+          # installed app as a windowed program — no console, like a double-click.
+          Start-Process -Wait build\desktop\Deidentifier-setup.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART"
+          $exe = "$env:LOCALAPPDATA\Programs\Deidentifier\Deidentifier.exe"
+          if (-not (Test-Path $exe)) { throw "installed app not found" }
+          $env:DEIDENTIFIER_HEADLESS = "1"
+          $env:BROWSER = "none"
+          Start-Process $exe
+          $ok = $false
+          foreach ($i in 1..90) {
+            try { Invoke-WebRequest -UseBasicParsing http://127.0.0.1:47815/health/live | Out-Null; $ok = $true; break } catch { Start-Sleep 2 }
+          }
+          if (-not $ok) {
+            Get-ChildItem "$env:LOCALAPPDATA\Deidentifier\logs" -ErrorAction SilentlyContinue | Get-Content -Tail 50
+            throw "the installed app did not start"
+          }
+
+      - name: OCR and name masking on a scan (Windows)
         if: runner.os == 'Windows'
         shell: bash
         run: |
           # A scanned copy of the synthetic test letter: exercises Tesseract (ukr).
           uv run python - <<'PY'
-          import io, pypdfium2
-          from PIL import Image
+          import pypdfium2
           pdf = pypdfium2.PdfDocument("backend/tests/files/synthetic_discharge_uk.pdf")
           image = pdf[0].render(scale=200 / 72).to_pil().convert("RGB")
           image.save("scan.pdf", format="PDF", resolution=200)
           PY
-          DEIDENTIFIER_HEADLESS=1 BROWSER=none build/desktop/dist/Deidentifier/Deidentifier.exe &
-          for i in $(seq 1 90); do curl -fs http://127.0.0.1:47815/health/live && break; sleep 2; done
           curl -fs http://127.0.0.1:47815/api/v1/status
           curl -fs -F "file=@scan.pdf;type=application/pdf" -F output_language=uk \
             http://127.0.0.1:47815/api/v1/anonymize -o result.json
@@ -74,23 +102,6 @@ jobs:
               assert name not in text, name
           print("Windows OCR + name masking OK")
           PY
-
-      - name: Package (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          cp desktop/README.uk.md build/desktop/dist/ІНСТРУКЦІЯ.md
-          hdiutil create -volname Deidentifier -srcfolder build/desktop/dist/Deidentifier.app \
-            -srcfolder build/desktop/dist/ІНСТРУКЦІЯ.md -ov -format UDZO Deidentifier-mac.dmg
-
-      - name: Installer (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
-          & $iscc desktop\windows-installer.iss
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Copy-Item build\desktop\Deidentifier-setup.exe .
 
       - name: Package (Windows)
         if: runner.os == 'Windows'
