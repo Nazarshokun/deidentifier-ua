@@ -44,7 +44,7 @@ dev = [
 # runtime image nor the test environment pulls it in:
 #   uv run --only-group docs mkdocs serve
 docs = [
-    "mkdocs-material==9.8.0",
+    "mkdocs-material==9.8.2",
     "mkdocs-include-markdown-plugin==7.3.0",
 ]
 
