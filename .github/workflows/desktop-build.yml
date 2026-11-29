@@ -113,7 +113,7 @@ jobs:
           Copy-Item desktop/README.uk.md build/desktop/dist/Deidentifier/ІНСТРУКЦІЯ.md
           Compress-Archive -Path build/desktop/dist/Deidentifier -DestinationPath Deidentifier-windows.zip
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Deidentifier-${{ runner.os }}
           path: |
