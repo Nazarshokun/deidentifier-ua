@@ -36,6 +36,10 @@ _COLUMN_GAP = 0.04
 _ROW_TOLERANCE = 0.5
 
 
+# Below this many characters on an inked page, Tesseract's result is distrusted.
+_MIN_TEXT_PER_PAGE = 150
+
+
 class LocalOCRError(Exception):
     def __init__(self, message: str, status_code: int = 502):
         super().__init__(message)
@@ -125,7 +129,15 @@ class LocalOCRService:
     def _recognize(self, image) -> list[TranscribedLine]:
         if self._backend == "vision":
             return _rows_to_lines(_vision_pieces(image, self._settings))
-        return _tesseract_lines(image, self._settings)
+        lines = _tesseract_lines(image, self._settings)
+        # Tesseract reads dark, low-contrast or uneven scans poorly — sometimes
+        # not at all. Such a page (little text, clearly inked) is read again
+        # with RapidOCR's neural Cyrillic model, when it is installed.
+        if sum(len(line.text) for line in lines) < _MIN_TEXT_PER_PAGE and _page_has_ink(image):
+            rapid = _rapidocr_lines(image)
+            if sum(len(line.text) for line in rapid) > sum(len(line.text) for line in lines):
+                return rapid
+        return lines
 
 
 # --- Apple Vision --------------------------------------------------------------
@@ -237,6 +249,43 @@ def _segment_line(segment) -> TranscribedLine:
         max(p[3] for p in segment),
     )
     return TranscribedLine(" ".join(words), box, parts)
+
+
+# --- RapidOCR (fallback for pages Tesseract cannot read) ------------------------
+
+_RAPID = None
+
+
+def _rapid_engine():
+    global _RAPID
+    if _RAPID is None:
+        from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
+
+        _RAPID = RapidOCR(
+            params={
+                "Rec.lang_type": LangRec.CYRILLIC,
+                "Rec.ocr_version": OCRVersion.PPOCRV5,
+                "Rec.model_type": ModelType.MOBILE,
+            }
+        )
+    return _RAPID
+
+
+def _rapidocr_lines(image) -> list[TranscribedLine]:
+    try:
+        engine = _rapid_engine()
+    except Exception:  # noqa: BLE001 — not installed: keep Tesseract's result
+        return []
+    result = engine(image)
+    if not result.txts:
+        return []
+    width, height = image.size
+    pieces = []
+    for box, text in zip(result.boxes, result.txts, strict=False):
+        xs = [point[0] for point in box]
+        ys = [point[1] for point in box]
+        pieces.append((min(xs) / width, min(ys) / height, max(xs) / width, max(ys) / height, text))
+    return _rows_to_lines(pieces)
 
 
 # --- Tesseract -----------------------------------------------------------------

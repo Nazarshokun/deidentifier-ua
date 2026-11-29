@@ -1040,15 +1040,25 @@ def _entity_boxes(entity: AppliedEntity, layout: list[LayoutLine], whole_line: b
 # Printed captions of handwritten name fields. The handwriting itself is what
 # OCR reads worst — sometimes not at all — so these fields are blacked out from
 # the FORM LAYOUT, whatever was recognized in them.
-_NAME_CAPTION_BELOW = re.compile(r"(?i)прописними\s+літерами|печатными\s+буквами")
+_NAME_CAPTION_BELOW = re.compile(
+    r"(?i)прописними\s+літерами|печатными\s+буквами"
+    # The patient signs and writes name and date on the row under this caption.
+    r"|(?:Підпис|Подпись)\s+паці[єе]нта,?\s+який\s+дав\s+згоду"
+)
 _FORM_LABEL_RIGHT = re.compile(
     # The whole printed label: "Підпис лікаря, який надав згоду", "Signature of
     # the Staff member who filled out this form" — handwriting comes after it.
-    r"(?i)^\s*(?:(?:Підпис|Подпись)(?:[ ,]+[а-яіїєґ'’()]+)*"
+    # Tesseract may read a speck of the margin as a short word before it.
+    r"(?i)^\s*(?:[^\s]{1,3}\s+)?(?:(?:Підпис|Подпись)(?:[ ,]+[а-яіїєґ'’()]+)*"
+    r"|(?:Physician|Staff\s+member)(?:\s+[a-z]+)*(?:\s*\(name\s+in\s+capital\s+letters\))?"
     r"|Signature(?:\s+(?:of|the|staff|member|who|filled|out|this|form|patient|physician))*"
-    r"|[ПТЛ]\.?\s?[ІI1]\.?\s?Б\.?\s+(?:лікаря|пацієнта|особи)(?:[ ,]+[а-яіїєґ'’()]+)*"
+    # Only the printed words of the caption — the handwriting after it may be
+    # read as Cyrillic words too ("ПІБ пацієнта По…").
+    r"|[ПТЛ]\.?\s?[ІI1]\.?\s?Б\.?\s+(?:лікаря|пацієнта|особи)"
+    r"(?:,?\s+(?:який|яка|що|надав|надала|згоду|інформовану))*"
+    r"|Sincerely,?|З\s+повагою,?|С\s+уважением,?"
     # Registry forms: the local code is the patient's initials.
-    r"|Ініціали|Инициалы|(?:Patient\s+)?Initials|Локальний\s*(?:№|N[º°o])|Local\s+Code)"
+    r"|Ініціали|Инициалы|(?:Patient\s+)?Initials|Локальний\s*(?:№|N[º°o])|(?:Local\s+)?Code)"
 )
 # Where a field below a caption ends: the next printed line of the form.
 _PRINTED_LINE = re.compile(
@@ -1059,7 +1069,7 @@ _PHONE_FIELD = re.compile(r"(?i)^\s*Номер\s+телефону\b")
 _MAX_FIELD_WIDTH = 0.45
 _MAX_SHORT_FIELD_WIDTH = 0.22
 _SHORT_FIELD = re.compile(
-    r"(?i)^\s*(?:Ініціали|Инициалы|(?:Patient\s+)?Initials|Локальний\s*(?:№|N[º°o])|Local\s+Code)"
+    r"(?i)^\s*(?:Ініціали|Инициалы|(?:Patient\s+)?Initials|Локальний\s*(?:№|N[º°o])|(?:Local\s+)?Code)"
 )
 
 

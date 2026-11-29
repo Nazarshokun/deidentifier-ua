@@ -43,6 +43,9 @@ jobs:
               https://github.com/tesseract-ocr/tessdata_best/raw/main/$lang.traineddata
           done
 
+      - name: Fetch the RapidOCR Cyrillic model into the package
+        shell: bash
+        run: uv run --group desktop python -c "from backend.src.services.local_ocr import _rapid_engine; _rapid_engine()"
       - name: Bundle
         run: uv run --group desktop pyinstaller --noconfirm --distpath build/desktop/dist --workpath build/desktop/work desktop/deidentifier.spec
 

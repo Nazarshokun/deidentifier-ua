@@ -16,7 +16,7 @@ from .detector_base import DetectionOutcome
 from .grounding import person_tag_group
 from .name_gazetteer import gazetteer_names
 from .rule_base import HSPACE, HSPACE_CHARS, Rule
-from .rules_uk import UK_RULES, VALIDATORS
+from .rules_uk import NOT_SURNAMES, UK_RULES, VALIDATORS
 
 _HSPACE = HSPACE
 _HSPACE_CHARS = HSPACE_CHARS
@@ -191,6 +191,51 @@ DE_RULES = RULES
 RULES = DE_RULES + UK_RULES
 
 
+_VOWELS = set("аеєиіїоуюяёыэәөұүaeiouăâîy")
+_FORM_WORDS = {w.casefold() for w in NOT_SURNAMES.split("|")} | {
+    "дані",
+    "про",
+    "дослідження",
+    "пацієнта",
+    "лікаря",
+    "номер",
+    "гр",
+    "підпис",
+    "прізвище",
+    "ім'я",
+    "по",
+    "батькові",
+    "особи",
+    "згоду",
+    "дата",
+    "візиту",
+    "п.і.б",
+    "піб",
+}
+
+
+def _plausible_name_word(word: str) -> bool:
+    letters = [c for c in word.casefold() if c.isalpha()]
+    if len(letters) < 3 or "".join(letters) in _FORM_WORDS:
+        return False
+    if not _VOWELS & set(letters):
+        return False  # OCR garbage like "РРРРР"
+    most = max(letters.count(c) for c in set(letters))
+    return most / len(letters) < 0.6
+
+
+def _not_a_name_span(span: EntitySpan) -> bool:
+    """A "name" none of whose words could be one: form words ("Номер"),
+    OCR garbage ("ПРРРРРРР"), stray fragments ("Гр"). Initials are kept —
+    they are short by nature."""
+    if span.entity_type != EntityType.PERSON_NAME:
+        return False
+    if span.metadata.get("subtype") == "initials":
+        return False
+    words = [w for w in re.split(r"[\s/,.()«»\-]+", span.text) if w]
+    return not any(_plausible_name_word(w) for w in words)
+
+
 class RuleBasedDetector:
     name = "rules"
     version = "1.0"
@@ -226,4 +271,4 @@ class RuleBasedDetector:
         for span in gazetteer_names(text):
             span.metadata["tag_group"] = person_tag_group(span.text)
             spans.append(span)
-        return DetectionOutcome(spans=spans)
+        return DetectionOutcome(spans=[s for s in spans if not _not_a_name_span(s)])

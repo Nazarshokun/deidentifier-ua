@@ -304,7 +304,10 @@ def test_declined_name_shares_the_tag_of_the_full_name():
         # OCR splits a patronymic off with a comma.
         ("19SP000001 Сидоренко Олексій, Петрович", "Сидоренко Олексій, Петрович"),
         # Russian patronymic ending and a line break inside "(Л.М.\nЛевицька)".
-        ("ТІБ пацієнта Ковальова Татьяна Анатольевна\n(заповнюється", "Ковальова Татьяна Анатольевна"),
+        (
+            "ТІБ пацієнта Ковальова Татьяна Анатольевна\n(заповнюється",
+            "Ковальова Татьяна Анатольевна",
+        ),
         ("экспрессией CD56» (Л.М.\nЛевицька). Гистологические", "Л.М.\nЛевицька"),
         # OCR noise in the caption ("П.1.Б") and a stray "(" before the name.
         ("згоду (П.1.Б прописними літерами)\n(Коваленко Т. В.\nПідпис особи", "Коваленко Т. В."),
@@ -604,3 +607,17 @@ def test_unexpected_errors_carry_a_reference(client, monkeypatch):
     body = response.json()
     assert body["detail"] == "Internal server error." and len(body["ref"]) == 6
     assert "secret" not in response.text
+
+
+async def test_ocr_garbage_and_form_words_are_not_names():
+    """Tesseract output on handwriting: captions and letter runs are no names."""
+    from backend.src.utils.rules import RuleBasedDetector
+
+    text = "ПІБ пацієнта ПРРРРРРР РРРИР\nНомер пацієнта\nНомер\nПІБ: Сидоренко Олександр Петрович"
+    names = {
+        s.text
+        for s in (await RuleBasedDetector().detect(text)).spans
+        if s.entity_type.value == "PERSON_NAME"
+    }
+    assert "Сидоренко Олександр Петрович" in names
+    assert not any("РРРР" in n or n == "Номер" for n in names), names

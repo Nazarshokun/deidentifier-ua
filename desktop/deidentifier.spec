@@ -27,10 +27,13 @@ if sys.platform == "darwin":
         hiddenimports += h
     hiddenimports += ["Vision", "Quartz", "Foundation", "AppKit", "objc"]
 else:
-    d, b, h = collect_all("tesserocr")
-    datas += d
-    binaries += b
-    hiddenimports += h
+    # RapidOCR (+ its Cyrillic model, fetched into the package at build time)
+    # reads the dark or uneven scans Tesseract cannot.
+    for package in ("tesserocr", "rapidocr", "onnxruntime"):
+        d, b, h = collect_all(package)
+        datas += d
+        binaries += b
+        hiddenimports += h
     tessdata = ROOT / "desktop" / "tessdata"
     if tessdata.is_dir():
         datas.append((str(tessdata), "tessdata"))
