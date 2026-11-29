@@ -45,9 +45,19 @@ jobs:
 
       - name: Fetch the RapidOCR Cyrillic model into the package
         shell: bash
-        run: uv run --group desktop python -c "from backend.src.services.local_ocr import _rapid_engine; _rapid_engine()"
+        run: |
+          MODELS=$(uv run --group desktop python -c "import pathlib, rapidocr; print(pathlib.Path(rapidocr.__file__).parent / 'models')")
+          mkdir -p "$MODELS"
+          curl -fsSL -o "$MODELS/cyrillic_PP-OCRv5_rec_mobile.onnx" \
+            https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/cyrillic_PP-OCRv5_rec_mobile.onnx
+          echo "90f761b4bfcce0c8c561c0cb5c887b0971d3ec01c32164bdf7374a35b0982711  $MODELS/cyrillic_PP-OCRv5_rec_mobile.onnx" | sha256sum -c -
+          uv run --group desktop python -c "from backend.src.services.local_ocr import _rapid_engine; _rapid_engine()"
+          ls -la "$MODELS"
       - name: Bundle
-        run: uv run --group desktop pyinstaller --noconfirm --distpath build/desktop/dist --workpath build/desktop/work desktop/deidentifier.spec
+        shell: bash
+        run: |
+          uv run --group desktop pyinstaller --noconfirm --distpath build/desktop/dist --workpath build/desktop/work desktop/deidentifier.spec
+          test -f build/desktop/dist/Deidentifier/_internal/rapidocr/models/cyrillic_PP-OCRv5_rec_mobile.onnx
 
       - name: Installer (Windows)
         if: runner.os == 'Windows'
