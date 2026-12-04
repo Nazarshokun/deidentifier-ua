@@ -11,7 +11,7 @@ dependencies = [
     "uvicorn[standard]==0.54.0",
     "pydantic==2.14.2",
     "pydantic-settings==2.16.2",
-    "python-multipart==0.0.33",
+    "python-multipart==0.0.34",
     "httpx==0.28.1",
     # Only used by the optional OIDC gate: signs the session cookie and
     # verifies the provider's id_token against its JWKS ([crypto] pulls in the
