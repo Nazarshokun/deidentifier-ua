@@ -18,7 +18,7 @@ dependencies = [
     # RSA/EC support that needs).
     "pyjwt[crypto]==2.15.1",
     "openai==3.45.0",
-    "pypdf==6.21.4",
+    "pypdf==7.2.0",
     "python-docx==1.2.0",
     "pypdfium2==5.14.0",
     "pillow==13.0.0",
